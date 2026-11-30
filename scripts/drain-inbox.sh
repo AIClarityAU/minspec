@@ -772,24 +772,28 @@ checkout_occupied() {
 # primary that is off the default branch — exactly the state that needs moving — so that
 # skip is made LOUD instead: one line per cycle on stderr (never deduplicated), naming the
 # repo, the branch, whether work is stranded on it, and the one command that returns it.
-# Report-only: the tree-level HEAD move stays a human act (DR-065). Stranded is decided
-# from `git diff --numstat <origin>..HEAD` insertions, NEVER `git cherry`, which is blind
-# to squash merges (it showed `+` for commits whose diff was 0 insertions). A binary file
-# reports `-` and counts as stranded. Detached HEAD is reported as "(detached)".
+# Report-only: the tree-level HEAD move stays a human act (DR-065).
+# Stranded asks one question: would merging HEAD into <origin_ref> change its tree?
+# `git merge-tree --write-tree` answers it in the object store alone (it may add
+# unreferenced objects there; it moves no ref, index or working tree):
+#   same tree → no; another tree → yes (a deletion, mode change or binary counts too);
+#   anything else → unknown: a conflict, unrelated histories, an unreadable HEAD or ref,
+#   a git too old for --write-tree (before 2.38), or an empty answer.
+# Not a two-dot diff: that counts lines <origin_ref> edited after the fork as this
+# branch's work. NEVER `git cherry`, which is blind to squash merges. Only committed work
+# is judged; uncommitted changes are not looked at, and the line says so.
+# Detached HEAD is reported as "(detached)", a HEAD git could not read as "(unknown)".
 report_parked_primary() {
-  local root="$1" branch="$2" origin_ref="$3" ins="" add rest ahead stranded
-  [[ "$branch" == "HEAD" || -z "$branch" ]] && branch="(detached)"
+  local root="$1" branch="$2" origin_ref="$3" origin_tree merged_tree ahead stranded="unknown"
+  [[ "$branch" == "HEAD" ]] && branch="(detached)"
+  [[ -z "$branch" ]] && branch="(unknown)"
   ahead="$(launcher_worktree_git "$PRIMARY_ROOT" "$root" rev-list --count "${origin_ref}..HEAD" 2>/dev/null)" || ahead="?"
-  if ins="$(launcher_worktree_git "$PRIMARY_ROOT" "$root" diff --numstat "${origin_ref}..HEAD" 2>/dev/null)"; then
-    stranded="no"
-    while IFS=$'\t' read -r add rest; do
-      [[ -z "$add" ]] && continue
-      if [[ "$add" == "-" || "$add" -gt 0 ]] 2>/dev/null; then stranded="yes"; break; fi
-    done <<<"$ins"
-  else
-    stranded="unknown"
+  if origin_tree="$(launcher_worktree_git "$PRIMARY_ROOT" "$root" rev-parse --verify -q "${origin_ref}^{tree}" 2>/dev/null)" \
+     && merged_tree="$(launcher_worktree_git "$PRIMARY_ROOT" "$root" merge-tree --write-tree --no-messages "$origin_ref" HEAD 2>/dev/null)" \
+     && [[ -n "$origin_tree" && -n "$merged_tree" ]]; then
+    if [[ "$merged_tree" == "$origin_tree" ]]; then stranded="no"; else stranded="yes"; fi
   fi
-  echo "[drain] WARNING: PARKED PRIMARY $root is on '${branch}', not ${origin_ref#origin/} — the drain will not move it (G1). Stranded work: ${stranded} (${ahead} commit(s) ahead of ${origin_ref}; judged by diff insertions, not git cherry). Return it with: git -C '$root' switch ${origin_ref#origin/}" >&2
+  echo "[drain] WARNING: PARKED PRIMARY $root is on '${branch}', not ${origin_ref#origin/} — the drain will not move it (G1). Stranded work: ${stranded} (${ahead} commit(s) ahead of ${origin_ref}; committed work only, judged by whether merging it would change ${origin_ref}, not git cherry). Return it with: git -C '$root' switch ${origin_ref#origin/}" >&2
 }
 
 # sync_shared_checkouts (#168 / DR-051 §4a; reconciles "keep checkouts current"
