@@ -3,9 +3,9 @@ id: SPEC-042
 type: design
 # Mirrors requirements.md's status. This doc has NO approval record of its own — only
 # requirements.md is signed — so the field is descriptive, never a seal; read the sidecar for
-# the real state. Kept ONLY because spec-validator.ts:525 marks `status` required
-# UNCONDITIONALLY (unlike `tier`:529, which is requiredWhen: isPrimarySpec). Dropping it here
-# is the right end-state (#972) but needs that schema change first — a code fix, not a doc edit.
+# the real state. Kept because spec-validator.ts's field schema marks `status` required
+# UNCONDITIONALLY (unlike `tier`, which is requiredWhen: isPrimarySpec), and SPEC-212 keeps
+# `status` on every file of a spec-set. Rule 31 (#972) warns when it lags requirements.md.
 status: planning
 product: minspec
 epic: EPIC-003  # SDD Core — onboarding front door (see notes re: dedicated onboarding epic)

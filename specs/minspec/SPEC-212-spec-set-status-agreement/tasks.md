@@ -120,7 +120,7 @@ Shared rules for every task:
   an unreadable line rather than nothing. Control: the agreeing fixture with its
   `design.md` status edited to lag flips to one warning, so the "no line" case is not
   passing because the rule never ran.
-- [x] **3.4** `scripts/validate-frontmatter.ts` - add Rule 27 after Rule 7 (design.md,
+- [x] **3.4** `scripts/validate-frontmatter.ts` - add Rule 31 after Rule 7 (design.md,
   *Surface 2*), with the rule comment naming #972 and SPEC-212 and stating it is the same
   pair of functions the command calls. *Done when:* 3.3 is green.
 

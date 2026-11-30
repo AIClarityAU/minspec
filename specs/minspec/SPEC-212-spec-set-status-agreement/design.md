@@ -36,7 +36,7 @@ terminal `requirements.md` has a sibling that does not carry the same terminal, 
 file's status cannot be read. A new fs reader in `spec-layout.ts`,
 `readSpecSetStatusFiles`, assembles that input from disk beside the existing
 `readShardIdFiles`. Two surfaces call the same pair: the extension's **MinSpec: Validate
-Spec** command (through a new `validateSpec` option) and a new non-fatal Rule 27 in
+Spec** command (through a new `validateSpec` option) and a new non-fatal Rule 31 in
 `scripts/validate-frontmatter.ts` (`npm run validate`, the commit/CI path). The same change
 backfills the 15 sibling files that lag today, so the rule lands with zero standing
 findings.
@@ -218,12 +218,12 @@ step beside step 5 (shard-id consistency).
 
 ### Surface 2: the commit/CI path (FR-5)
 
-`scripts/validate-frontmatter.ts` gains **Rule 27 (non-fatal, #972, SPEC-212)**, placed
+`scripts/validate-frontmatter.ts` gains **Rule 31 (non-fatal, #972, SPEC-212)**, placed
 after Rule 7 (the other dir-level split-layout rule). It lists `specsDir` with
-`listCorpus('Rule 27', specsDir, '.md', false)`, takes the set of distinct
+`listCorpus('Rule 31', specsDir, '.md', false)`, takes the set of distinct
 `dirname(file)` values, and for each runs
 `validateSpecSetStatusAgreement(readSpecSetStatusFiles(dir))` inside
-`eachFile('Rule 27', dirs, false, ...)`, emitting
+`eachFile('Rule 31', dirs, false, ...)`, emitting
 `warn(\`spec-set-status ${relative(ROOT, dir)}: ${v.message}\`)`. Both functions are the same
 ones the command calls (Goal G-6, the Rule 13 pattern: one rule, every surface), imported
 from `../packages/minspec/src/lib/spec-validator` and `../packages/minspec/src/lib/spec-layout`.
@@ -276,7 +276,7 @@ Each file's `status:` line becomes its `requirements.md` status. No other line c
 | `SPEC-211-shipped-guard-test-parity/design.md` | specifying | planning |
 | `SPEC-211-shipped-guard-test-parity/tasks.md` | specifying | planning |
 
-The table is a snapshot. The builder regenerates the list from Rule 27's own output at
+The table is a snapshot. The builder regenerates the list from Rule 31's own output at
 build time (task 4.1), because sets change between this Plan and the build: any new lag on
 `main` is fixed too, and a row that no longer lags is skipped.
 
@@ -287,9 +287,9 @@ build time (task 4.1), because sets change between this Plan and the build: any 
 | `packages/minspec/src/lib/spec-validator.ts` | rule, types, constant, option, `validateSpec` step | modifies, not owns (as SPEC-059) |
 | `packages/minspec/src/lib/spec-layout.ts` | `readSpecSetStatusFiles`, `specSetApprovalSubject` | modifies, not owns |
 | `packages/minspec/src/commands/validate.ts` | pass the option; derive an unsigned shard from its parent's record | modifies, not owns |
-| `scripts/validate-frontmatter.ts` | Rule 27 | modifies, not owns (as SPEC-059) |
+| `scripts/validate-frontmatter.ts` | Rule 31 | modifies, not owns (as SPEC-059) |
 | `packages/minspec/tests/spec-set-status-agreement.test.ts` | new: T0 pure-rule cases + reader cases | test file |
-| `packages/minspec/tests/validate-frontmatter-spec-set-status.test.ts` | new: Rule 27 subprocess cases | test file |
+| `packages/minspec/tests/validate-frontmatter-spec-set-status.test.ts` | new: Rule 31 subprocess cases | test file |
 | `packages/minspec/tests/validate-command.test.ts` | the option is passed | test file |
 | the 15 sibling files in *Backfill* | one `status:` line each | spec data |
 
