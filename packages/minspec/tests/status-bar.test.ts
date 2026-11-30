@@ -267,6 +267,27 @@ describe('resolveNextTaskKeybinding', () => {
     expect(kb.mac).toBe('cmd+alt+n');
     expect(kb.mac).not.toBe(kb.key);
   });
+
+  it('ships the next-task hotkey as a GLOBAL binding, not focus-gated (#258, DR-038)', async () => {
+    // The jump to the next human review task is high-frequency, so its chord
+    // must fire from anywhere in the workbench (explorer, terminal, a webview),
+    // gated only on a workspace being open. A focus clause such as
+    // `editorTextFocus` or `focusedView == …` would silently make it local.
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const pkg = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 'utf8'));
+    const bindings = pkg.contributes.keybindings.filter(
+      (k: { command: string }) => k.command === 'minspec.nextTask',
+    );
+    expect(bindings).toHaveLength(1);
+    const [kb] = bindings;
+    expect(kb.key).toBe('alt+n');
+    expect(kb.when).toBe('workspaceFolderCount != 0');
+    expect(kb.when).not.toMatch(/Focus|focusedView|activeEditor|editorLangId/);
+    // The bound command must also be declared, or the chord is dead.
+    const commands = pkg.contributes.commands.map((c: { command: string }) => c.command);
+    expect(commands).toContain('minspec.nextTask');
+  });
 });
 
 // =============================================================================

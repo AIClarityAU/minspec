@@ -149,7 +149,7 @@ export function runCorpusRules(root: string): CorpusFinding[] {
     s.unrunnable('corpus.dr-plain-terms', 'the DR required-section check could not run', err, false, decisionsDir);
   }
 
-  // Rule 18: spec id collision (FATAL).
+  // Rule 18: spec id collision (FATAL). Corpus-wide, keyed on spec directory, product-root specs included (#849).
   try {
     const specFiles = walkOptionalRoot(specsDir, '.md')
       .filter((f) => f.endsWith('requirements.md'))
