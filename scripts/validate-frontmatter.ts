@@ -467,6 +467,10 @@ try {
 //
 // This rule reads one tree. The cross-PR witness is `lib/spec-id-claims.ts`, which CI runs
 // through scripts/check-dr-id-collision.ts in the `dr-id-collision` job (#1327).
+//
+// Corpus-wide, keyed on spec DIRECTORY (#849): a product-root spec
+// (`specs/minspec/requirements.md`, SPEC-001) is a claimant too, so a new SPEC-001-* directory
+// collides with it; shards of one spec are one claimant. Shard-vs-shard id agreement is Rule 7.
 try {
   const specsRoot = join(ROOT, 'specs');
   const specFiles = safeGlob(specsRoot, '.md')
