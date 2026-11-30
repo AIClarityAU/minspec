@@ -104,3 +104,90 @@ describe('checkDeclaredSpecIds — id/directory mismatch', () => {
     expect(checkDeclaredSpecIds([{ file: 'docs/decisions/DR-052.md', content: fm('DR-052') }])).toEqual([]);
   });
 });
+
+// #849 (residual of #58): the gate keyed on FILES under a SPEC-NNN directory, so (a) a
+// product-root spec — `specs/minspec/requirements.md`, which is SPEC-001 on main — sat
+// outside the duplicate map entirely, and (b) a caller passing a spec's shards
+// (requirements/design/tasks sharing one id) would read one spec as several.
+describe('checkDeclaredSpecIds — corpus-wide uniqueness keyed on spec directory (#849)', () => {
+  const rootLayout = (shard: string, id: string) => ({
+    file: `specs/minspec/${shard}.md`,
+    content: fm(id),
+  });
+  const shard = (dir: string, name: string, id: string) => ({
+    file: `specs/minspec/${dir}/${name}.md`,
+    content: fm(id),
+  });
+
+  it('a SPEC-NNN directory reusing the product-root spec id is a duplicate', () => {
+    const defects = checkDeclaredSpecIds([rootLayout('requirements', 'SPEC-001'), at('SPEC-001-new-thing', 'SPEC-001')]);
+    expect(defects).toHaveLength(1);
+    expect(defects[0].kind).toBe('duplicate');
+    expect(defects[0].files).toEqual(['specs/minspec/requirements.md', 'specs/minspec/SPEC-001-new-thing/requirements.md']);
+  });
+
+  it('two products each carrying a root-layout spec on one id collide', () => {
+    const defects = checkDeclaredSpecIds([
+      rootLayout('requirements', 'SPEC-001'),
+      { file: 'specs/agent-execute/requirements.md', content: fm('SPEC-1') },
+    ]);
+    expect(defects).toHaveLength(1);
+    expect(defects[0].kind).toBe('duplicate');
+  });
+
+  it('a lone product-root spec is clean, and its distinct id does not collide', () => {
+    expect(checkDeclaredSpecIds([rootLayout('requirements', 'SPEC-001'), at('SPEC-002-x', 'SPEC-002')])).toEqual([]);
+  });
+
+  it('shards of ONE spec sharing its id stay legal — directory layout', () => {
+    expect(
+      checkDeclaredSpecIds([
+        shard('SPEC-052-a', 'requirements', 'SPEC-052'),
+        shard('SPEC-052-a', 'design', 'SPEC-052'),
+        shard('SPEC-052-a', 'tasks', 'SPEC-052'),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('shards of ONE spec sharing its id stay legal — product-root layout', () => {
+    expect(
+      checkDeclaredSpecIds([
+        rootLayout('requirements', 'SPEC-001'),
+        rootLayout('design', 'SPEC-001'),
+        rootLayout('tasks', 'SPEC-001'),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('shards are legal but a second directory on the id is still one duplicate naming each directory once', () => {
+    const defects = checkDeclaredSpecIds([
+      shard('SPEC-052-a', 'requirements', 'SPEC-052'),
+      shard('SPEC-052-a', 'design', 'SPEC-052'),
+      shard('SPEC-052-b', 'requirements', 'SPEC-052'),
+    ]);
+    expect(defects).toHaveLength(1);
+    expect(defects[0].files).toEqual(['specs/minspec/SPEC-052-a/requirements.md', 'specs/minspec/SPEC-052-b/requirements.md']);
+  });
+
+  it('a file nested inside a SPEC-NNN directory belongs to that spec, not a second claimant', () => {
+    expect(
+      checkDeclaredSpecIds([
+        shard('SPEC-052-a', 'requirements', 'SPEC-052'),
+        shard('SPEC-052-a', 'checklists/requirements', 'SPEC-052'),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('a root-layout file with a non-SPEC id is left to Rule 2, not guessed at', () => {
+    expect(checkDeclaredSpecIds([rootLayout('requirements', 'DR-004')])).toEqual([]);
+  });
+
+  it('a file nested deeper than the product root and outside any SPEC-NNN directory is not a spec', () => {
+    expect(
+      checkDeclaredSpecIds([
+        { file: 'specs/minspec/notes/requirements.md', content: fm('SPEC-001') },
+        rootLayout('requirements', 'SPEC-001'),
+      ]),
+    ).toEqual([]);
+  });
+});
