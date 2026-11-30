@@ -173,6 +173,48 @@ describe('pre-push blocks an App-credentialed workflow push', () => {
     expect(mustGit(work, 'config', '--get', 'core.hooksPath')).toBe('.githooks');
   });
 
+  /**
+   * Anti-vacuity for the credential verdict (#1154). The hook cases below are only
+   * meaningful if the verdict each fixture claims is the one the hook actually sees.
+   * The "human credential" case is the dangerous one: its remote is a local bare repo,
+   * so the probe fails open to not-app WHATEVER the fixture intends — that case would
+   * stay green even if the App fixture's verdict silently stopped holding. Assert the
+   * verdict per fixture, under a hostile ambient global config answering the opposite
+   * way, so a fixture whose verdict comes from the machine fails here, loudly, instead
+   * of inverting an assertion further down.
+   */
+  it.each([
+    { credentialIsApp: true, expected: 'app', ambient: 'a-human' },
+    { credentialIsApp: false, expected: 'not-app', ambient: 'x-access-token' },
+  ])(
+    'the fixture verdict is the one the hook sees (credentialIsApp=$credentialIsApp, ambient=$ambient)',
+    ({ credentialIsApp, expected, ambient }) => {
+      const { work } = makeRepo({ credentialIsApp });
+      const cfgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'minspec-gitcfg-'));
+      made.push(cfgDir);
+      const hostile = path.join(cfgDir, 'gitconfig');
+      fs.writeFileSync(
+        hostile,
+        `[credential]\n\thelper = "!f() { echo username=${ambient}; echo password=x; }; f"\n`,
+      );
+      const r = spawnSync(
+        'bash',
+        [
+          '-c',
+          `. "${path.join(work, 'scripts/lib/workflow-paths.sh')}"; ` +
+            'if push_credential_is_app_token origin; then echo app; else echo not-app; fi',
+        ],
+        {
+          cwd: work,
+          encoding: 'utf8',
+          env: { ...ISOLATED_ENV, ...repoEnv.get(work), GIT_CONFIG_GLOBAL: hostile },
+          timeout: 15_000,
+        },
+      );
+      expect(r.stdout.trim(), r.stderr).toBe(expected);
+    },
+  );
+
   it('refuses a push touching .github/workflows/ and names the remedy', () => {
     const { work } = makeRepo({ credentialIsApp: true });
     mustGit(work, 'checkout', '-q', '-b', 'chore/refresh');
