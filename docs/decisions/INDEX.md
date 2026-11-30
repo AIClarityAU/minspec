@@ -845,7 +845,7 @@ scripts/ holds the dev-time automation that starts headless agents: issue dispat
 
 ## [DR-106 — Two ranked core tenets head the constitution - make the founder's job smaller first, minimise tokens counting rework second - with a 2%-of-weekly-budget tie-break](DR-106.md)
 
-*Status: proposed · Date: 2026-10-17*
+*Status: accepted · Date: 2026-10-17*
 
 <!-- dr-summary:DR-106 auto=ed677406570b -->
 On 2026-10-17 the founder asked for a review of the constitution, rules, memory, principles and decision records against two priorities, in this order (queue item in2): The core-tenets review (2026-10-17, run outside this repository) found the corpus leaning toward over-specification. The figures, and where each can be checked:
