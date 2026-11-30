@@ -25,6 +25,7 @@ vi.mock('vscode', () => ({
   window: {
     showInformationMessage: vi.fn(),
     showErrorMessage: vi.fn(),
+    setStatusBarMessage: vi.fn(),
     showTextDocument: vi.fn(() => Promise.resolve({})),
     createStatusBarItem: vi.fn(() => mockStatusBarItem),
   },
@@ -36,6 +37,8 @@ vi.mock('vscode', () => ({
 
 vi.mock('../src/lib/artifact-graph', () => ({
   buildArtifactGraph: vi.fn(() => ({ epics: [], specs: [], adrs: [] })),
+  buildCheckedArtifactGraph: vi.fn(),
+  buildArtifactGraphWithCheck: vi.fn(),
   artifactFileIndex: vi.fn(() => new Map<string, string>()),
 }));
 
@@ -49,8 +52,13 @@ vi.mock('@aiclarity/shared', async (importOriginal) => ({
 
 import * as vscode from 'vscode';
 import { resolveNextTask, type NextTask } from '@aiclarity/shared';
-import { buildArtifactGraph, artifactFileIndex } from '../src/lib/artifact-graph';
-import { nextTaskCommand } from '../src/commands/next-task';
+import {
+  artifactFileIndex,
+  buildArtifactGraph,
+  buildArtifactGraphWithCheck,
+  buildCheckedArtifactGraph,
+} from '../src/lib/artifact-graph';
+import { computeNextTask, createNextTaskRefresh, nextTaskCommand } from '../src/commands/next-task';
 import { formatNextTaskText } from '../src/views/status-bar';
 
 const ROOT = '/tmp/ws';
@@ -73,7 +81,8 @@ function task(overrides: Partial<NextTask> = {}): NextTask {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  (buildArtifactGraph as ReturnType<typeof vi.fn>).mockReturnValue({ epics: [], specs: [], adrs: [] });
+  vi.mocked(buildArtifactGraph).mockReturnValue({ epics: [], specs: [], adrs: [] });
+  vi.mocked(buildCheckedArtifactGraph).mockResolvedValue({ epics: [], specs: [], adrs: [] });
   (artifactFileIndex as ReturnType<typeof vi.fn>).mockReturnValue(new Map<string, string>());
 });
 
@@ -116,14 +125,112 @@ describe('nextTaskCommand', () => {
   });
 
   it('graph build throws → clear toast, NO error message, no rethrow', async () => {
-    (buildArtifactGraph as ReturnType<typeof vi.fn>).mockImplementation(() => {
-      throw new Error('boom');
-    });
+    vi.mocked(buildCheckedArtifactGraph).mockRejectedValue(new Error('boom'));
     await expect(nextTaskCommand(ROOT)()).resolves.toBeUndefined();
     expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
       "MinSpec: nothing to review — you're clear. ✓",
     );
     expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('spec freshness (SPEC-134 FR-17)', () => {
+  const resolve = vi.mocked(resolveNextTask);
+  const named = (name: string) => task({ imperative: name });
+  const flush = () => new Promise<void>((done) => setImmediate(done));
+  const graphOf = (id: string) => ({ epics: [], adrs: [], specs: [], reviewPrs: [{ number: Number(id), labels: [] }] });
+
+  /** Each scan's unchecked graph is numbered n, and its checked graph n00. */
+  function scans() {
+    const finish: { resolve: () => void; reject: () => void }[] = [];
+    const checks: number[] = [];
+    let n = 0;
+    vi.mocked(buildArtifactGraphWithCheck).mockImplementation(() => {
+      const id = ++n;
+      return {
+        graph: graphOf(`${id}`),
+        check: () => {
+          checks.push(id);
+          return new Promise((done, fail) => {
+            finish.push({ resolve: () => done(graphOf(`${id}00`)), reject: () => fail(new Error('git')) });
+          });
+        },
+      };
+    });
+    resolve.mockImplementation((g) => named(`graph ${g.reviewPrs?.[0].number}`));
+    const painted: (string | undefined)[] = [];
+    const refresh = createNextTaskRefresh(ROOT, (t) => painted.push(t?.imperative));
+    return { finish, checks, painted, refresh };
+  }
+
+  it('the command uses the checked graph, and the initial paint the unchecked one', async () => {
+    resolve.mockReturnValue(null);
+    await nextTaskCommand(ROOT)();
+    expect(buildCheckedArtifactGraph).toHaveBeenCalledTimes(1);
+    expect(buildArtifactGraph).not.toHaveBeenCalled();
+    vi.clearAllMocks();
+    computeNextTask(ROOT);
+    expect(buildArtifactGraph).toHaveBeenCalledTimes(1);
+    expect(buildCheckedArtifactGraph).not.toHaveBeenCalled();
+    expect(buildArtifactGraphWithCheck).not.toHaveBeenCalled();
+  });
+
+  it('the command shows everything that changed, with no buttons on the message', async () => {
+    const explanation = `Refresh SPEC-001. Changed: ${Array.from({ length: 20 }, (_, i) => `src/f${i}.ts`).join(', ')}`;
+    const evidence = { ...task().evidence, rule: 'pending.freshness-stale', explanation };
+    resolve.mockReturnValue(task({ kind: 'phase-action', evidence }));
+    await nextTaskCommand(ROOT)();
+    expect(vi.mocked(vscode.window.showInformationMessage).mock.calls).toEqual([[`MinSpec: ${explanation}`]]);
+  });
+
+  it('a refresh paints unchecked at once, then checked, from a single scan', async () => {
+    const s = scans();
+    s.refresh();
+    expect(s.painted).toEqual(['graph 1']);
+    s.finish[0].resolve();
+    await flush();
+    expect(s.painted).toEqual(['graph 1', 'graph 100']);
+    expect(buildArtifactGraphWithCheck).toHaveBeenCalledTimes(1);
+  });
+
+  it('one check at a time: refreshes during it run only the newest, and drop the old result', async () => {
+    const s = scans();
+    for (let i = 0; i < 4; i++) s.refresh();
+    expect(s.checks).toEqual([1]);
+    s.finish[0].resolve();
+    await flush();
+    expect(s.checks).toEqual([1, 4]);
+    expect(s.painted).not.toContain('graph 100');
+    s.finish[1].resolve();
+    await flush();
+    expect(s.painted).toEqual(['graph 1', 'graph 2', 'graph 3', 'graph 4', 'graph 400']);
+  });
+
+  it('a failed check keeps the unchecked paint, never "clear", and the next refresh still checks', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const s = scans();
+    s.refresh();
+    s.finish[0].reject();
+    await flush();
+    expect(s.painted).toEqual(['graph 1']);
+    expect(warn).toHaveBeenCalledTimes(1);
+    s.refresh();
+    s.finish[1].resolve();
+    await flush();
+    expect(s.painted).toEqual(['graph 1', 'graph 2', 'graph 200']);
+    warn.mockRestore();
+  });
+
+  it('a scan that throws paints null, and an older check cannot paint over it', async () => {
+    const s = scans();
+    s.refresh();
+    vi.mocked(buildArtifactGraphWithCheck).mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+    s.refresh();
+    s.finish[0].resolve();
+    await flush();
+    expect(s.painted).toEqual(['graph 1', undefined]);
   });
 });
 

@@ -49,6 +49,8 @@
  *     that surface remains a follow-up.
  */
 
+import type { Freshness } from './spec-freshness';
+
 // ---- Status enums (mirror packages/minspec source-of-truth, redeclared Tier-0-locally) ----
 export type EpicStatus = 'proposed' | 'active' | 'done' | 'abandoned';
 export type SpecStatus = 'new' | 'specifying' | 'implementing' | 'done' | 'archived' | 'superseded';
@@ -105,6 +107,13 @@ export interface SpecNode {
    * `phase-action` node source SPEC-012 FR-4 composes rather than re-derives.
    */
   implementHole?: ImplementHole;
+  /**
+   * SPEC-134 FR-17. Whether what this spec names has changed since it was written.
+   * Computed by the fs-adapter for a spec that derives `planning` (approved, build not
+   * started) and only CONSUMED here, exactly like `implementHole`. Absent for every other
+   * spec, which changes nothing for them.
+   */
+  freshness?: Freshness;
   /**
    * #2370. True iff the spec's RAW frontmatter `status:` line is itself one of
    * `done`/`archived`/`superseded` — the SAME literal-trusting check
@@ -911,6 +920,13 @@ function generateNodes(
     // unapproved spec already emits a spec-approve node; telling the human to
     // implement something they have not signed off would invert the gate.
     if (s.approvalState !== 'approved') continue;
+    // SPEC-134 FR-17: unless the spec is known to be fresh, a refresh (or check) task takes
+    // the place of the build action, never beside it. It needs no task hole: a stale spec in
+    // its plan phase needs a refresh too.
+    if (s.freshness && s.freshness.state !== 'fresh') {
+      ranked.push(freshnessNode(s, s.freshness, index));
+      continue;
+    }
     // PHASE GATE, and it is load-bearing (#1436 review). `status` alone is too
     // coarse: the fs-adapter folds the `planning` band (approved, implement not
     // started) into `implementing` on purpose, so gating on status alone told
@@ -1074,6 +1090,75 @@ function generateNodes(
   }
 
   return ranked;
+}
+
+/**
+ * The task that replaces a build action when the spec is not known to be fresh (SPEC-134
+ * FR-17). It is a `phase-action`, so SPEC-014 FR-13 already bars an Approve control on it.
+ *
+ * It takes the class of the build action it replaces, so ranking does not move (INV-6). With
+ * no build action to replace it is `pending`, the lowest class.
+ */
+function freshnessNode(
+  s: SpecNode,
+  freshness: Exclude<Freshness, { state: 'fresh' }>,
+  index: Index,
+): RankedNode {
+  const epic = s.epic ? index.epicById.get(s.epic) : undefined;
+  const replacesTasks =
+    (s.phase === 'tasks' || s.phase === 'implement') && s.implementHole?.kind === 'unchecked-tasks';
+  const cls: SeverityClass = replacesTasks ? blockedOrPending(epic) : 'pending';
+
+  // FR-15: wherever the baseline is shown, a derived one says so.
+  const since = freshness.baseline
+    ? ` Baseline: ${freshness.baseline.commit.slice(0, 12)}${
+        freshness.baseline.derived ? ' (derived from git history, not recorded)' : ''
+      }.`
+    : '';
+
+  let imperative: string;
+  let explanation: string;
+  const refs = epic ? [epic.id, s.id] : [s.id];
+  if (freshness.state === 'stale') {
+    const names = freshness.changed.map((c) => c.name);
+    // Backticks keep a path's underscores: one-line surfaces strip emphasis marks outside
+    // code spans, then drop the backticks.
+    imperative = `Refresh ${s.id}: ${names.map((n) => `\`${n}\``).join(', ')} changed since it was written`;
+    explanation = `Refresh ${s.id} before building it. Changed since it was written: ${names.join(', ')}.${since}${
+      freshness.unchecked.length > 0 ? ` Could not check: ${freshness.unchecked.join('; ')}.` : ''
+    }`;
+    refs.push(...freshness.changed.filter((c) => c.kind === 'target').map((c) => c.name));
+  } else {
+    imperative = `Check ${s.id}: freshness could not be checked - ${freshness.reason}`;
+    explanation = `Check ${s.id} before building it. Its freshness could not be checked: ${freshness.reason}.${since}`;
+  }
+
+  return mkRanked(
+    {
+      kind: 'phase-action',
+      targetId: s.id,
+      imperative,
+      severityClass: cls,
+      evidence: {
+        severityClass: cls,
+        rule: `${cls === 'blocked-ready' ? 'gate' : 'pending'}.freshness-${freshness.state}`,
+        explanation,
+        refs,
+      },
+    },
+    cls,
+    {
+      epicOrder: resolveEpicOrder(s.epic, index),
+      goalRank: s.goalRank,
+      priority: s.priority,
+      artifactId: s.id,
+    },
+  );
+}
+
+/** Is this the refresh or check task from SPEC-134 FR-17? */
+export function isFreshnessTask(task: NextTask): boolean {
+  return /\.freshness-(stale|unknown)$/.test(task.evidence.rule);
 }
 
 // --- small dial-resolution helpers for corruption/advance nodes ---

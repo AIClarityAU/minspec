@@ -24,7 +24,12 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import {
+  assessFreshness,
+  FRESHNESS_NOT_CHECKED,
+} from '@aiclarity/shared';
 import type {
+  Freshness,
   ArtifactGraph,
   EpicNode,
   SpecNode,
@@ -45,7 +50,13 @@ import { parseSpec, type ParsedSpec, type SpecStatus } from './spec';
 import { getCurrentPhase } from './lifecycle';
 import { deriveStatus, explicitTerminalOf, type ExplicitTerminal } from './lifecycle';
 import { getApprovalStatus, type ApprovalStatus } from './approval';
-import { isTerminalSpecStatus } from './spec-vocabulary';
+import { isTerminalSpecStatus, stripInlineComment } from './spec-vocabulary';
+import { fmListField } from './spec-validator';
+import {
+  readSpecFreshness,
+  type FreshnessRequest,
+  type FreshnessRequestTarget,
+} from './spec-freshness-git';
 
 // ───────────────────────────────────────────────────────────────────────────
 // Status-enum mapping tables — STRICT 1:1 (INV-FIDELITY).
@@ -477,6 +488,94 @@ function readImplementHole(disc: DiscoveredSpecFile): ImplementHole | undefined 
 }
 
 // ───────────────────────────────────────────────────────────────────────────
+// Freshness inputs (SPEC-134 FR-16, FR-17).
+//
+// What an approved, unbuilt spec says it touches and depends on. `fmListField` reads the
+// lists. It can return only part of a list written in a form it does not handle, such as a
+// list split over lines or a path with a space in it. Nothing checks the missing part, so
+// the spec could read `fresh` wrongly. `listField` therefore counts the entries itself and
+// reports any difference as a problem, which can never read `fresh` (INV-2).
+// ───────────────────────────────────────────────────────────────────────────
+
+interface ListField {
+  readonly present: boolean;
+  /** True for `key: [...]` on one line. */
+  readonly inline: boolean;
+  readonly entries: readonly string[];
+  /** False when `entries` may not be the whole list. */
+  readonly complete: boolean;
+}
+
+function listField(raw: string, key: string): ListField {
+  const lines = frontmatterBlock(raw).split('\n');
+  const keyLine = new RegExp(`^${key}[ \\t]*:(.*)$`);
+  const at = lines.findIndex((l) => keyLine.test(l));
+  if (at < 0) return { present: false, inline: false, entries: [], complete: true };
+
+  const entries = fmListField(raw, key);
+  const value = stripInlineComment(keyLine.exec(lines[at])?.[1] ?? '').trim();
+  const once = lines.filter((l) => keyLine.test(l)).length === 1;
+  // Everything under the key, up to the next top-level key. Blank and comment lines hold no data.
+  const rest = lines.slice(at + 1);
+  const end = rest.findIndex((l) => /^[^\s#-]/.test(l));
+  const below = (end < 0 ? rest : rest.slice(0, end)).filter((l) => !/^[ \t]*(#.*)?$/.test(l));
+
+  if (value === '') {
+    const complete = once && entries.length > 0 && below.length === entries.length;
+    return { present: true, inline: false, entries, complete };
+  }
+  const list = /^\[([^[\]]*)\]$/.exec(value);
+  const expected = (list ? list[1] : value)
+    .split(',')
+    .map((e) => e.trim().replace(/^["']+|["']+$/g, ''))
+    .filter((e) => e !== '');
+  const complete =
+    once && below.length === 0 && expected.length === entries.length && expected.every((e, i) => e === entries[i]);
+  return { present: true, inline: list !== null, entries, complete };
+}
+
+/** What to check for one spec. `filesById` holds every file that claims an artifact id. */
+function freshnessRequest(
+  id: string,
+  disc: DiscoveredSpecFile,
+  filesById: ReadonlyMap<string, readonly string[]>,
+): FreshnessRequest {
+  const raw = disc.parsed.raw;
+  const problems: string[] = [];
+
+  const owned = (['implements', 'affects'] as const).map((key) => ({ key, ...listField(raw, key) }));
+  for (const field of owned) {
+    if (!field.complete) problems.push(`its ${field.key}: list could not be read in full`);
+  }
+  // Neither key is "not stated", not "none": nothing was compared, so this is not fresh.
+  if (owned.every((field) => !field.present)) problems.push('it has no implements: or affects: list');
+  const files = [...new Set(owned.flatMap((field) => field.entries))].filter((f) => f !== 'none');
+
+  // FR-1: no key means "not stated", and only `[]` means "depends on nothing".
+  const dependsOn = listField(raw, 'depends_on');
+  const readable = dependsOn.present && dependsOn.inline && dependsOn.complete;
+  if (!dependsOn.present) problems.push('it has no depends_on: statement');
+  else if (!readable) problems.push('its depends_on: statement could not be read as a one-line list');
+
+  const targets: FreshnessRequestTarget[] = [];
+  for (const target of new Set(dependsOn.entries)) {
+    const found = filesById.get(target) ?? [];
+    if (found.length === 1) targets.push({ id: target, file: found[0] });
+    else if (found.length > 1) targets.push({ id: target, unreadable: 'more than one file has this id' });
+    // In an unreadable statement a stray word may not be an id. The problem above covers it.
+    else if (readable) targets.push({ id: target, unreadable: 'no spec, decision record or epic has this id' });
+  }
+  return { id, specFile: disc.filePath, files, targets, problems };
+}
+
+const NOT_CHECKED: Freshness = assessFreshness({
+  baseline: null,
+  files: [],
+  targets: [],
+  problems: [FRESHNESS_NOT_CHECKED],
+});
+
+// ───────────────────────────────────────────────────────────────────────────
 // Public adapter API.
 // ───────────────────────────────────────────────────────────────────────────
 
@@ -499,8 +598,47 @@ export function artifactFileIndex(rootDir: string): Map<string, string> {
  * Pure mapping over the existing readers + the project's own `deriveStatus`.
  * Missing dirs ⇒ empty arrays (INV-DEGRADE). Never throws on a well-formed call;
  * the caller still wraps it in try/catch for defense-in-depth.
+ *
+ * Starts no git process, so activation can call it: every spec that derives `planning`
+ * reads `unknown`, "not checked yet" (SPEC-134 FR-17). `buildCheckedArtifactGraph` checks.
  */
 export function buildArtifactGraph(rootDir: string): ArtifactGraph {
+  return scanArtifacts(rootDir).graph;
+}
+
+/** The unchecked graph now, and a function that checks its freshness later. */
+export interface GraphWithCheck {
+  readonly graph: ArtifactGraph;
+  readonly check: () => Promise<ArtifactGraph>;
+}
+
+/**
+ * One scan that serves both paints of a refresh. The scan is synchronous, and slow in a
+ * large workspace, so the refresh must not repeat it. Git starts only when `check` is called.
+ */
+export function buildArtifactGraphWithCheck(rootDir: string): GraphWithCheck {
+  const { graph, requests } = scanArtifacts(rootDir);
+  const check = async (): Promise<ArtifactGraph> => {
+    const checked = await readSpecFreshness(rootDir, requests);
+    return {
+      ...graph,
+      specs: graph.specs.map((s) => (s.freshness ? { ...s, freshness: checked.get(s.id) ?? s.freshness } : s)),
+    };
+  };
+  return { graph, check };
+}
+
+/**
+ * The same graph, with each `planning` spec's freshness read from local git (SPEC-134
+ * FR-16, FR-17). For explicit commands and the debounced refresh, never for activation.
+ * A failed git read never rejects; it gives those specs `unknown` and a reason.
+ */
+export async function buildCheckedArtifactGraph(rootDir: string): Promise<ArtifactGraph> {
+  return buildArtifactGraphWithCheck(rootDir).check();
+}
+
+/** One scan gives both the graph and what to check, so the two describe the same files. */
+function scanArtifacts(rootDir: string): { graph: ArtifactGraph; requests: FreshnessRequest[] } {
   const goalRanks = buildGoalRankMap(rootDir);
   const edges: Edge[] = [];
 
@@ -537,9 +675,20 @@ export function buildArtifactGraph(rootDir: string): ArtifactGraph {
     });
   }
 
+  const adrSummaries = listAdrs(rootDir);
+  const discovered = discoverSpecs(rootDir);
+
+  // Every file claiming each id, so a duplicate id is seen rather than one being picked.
+  const filesById = new Map<string, string[]>();
+  const claim = (id: string, file: string) => filesById.set(id, [...(filesById.get(id) ?? []), file]);
+  for (const e of epicSummaries) claim(e.id, e.filePath);
+  for (const a of adrSummaries) claim(a.id, a.filePath);
+  for (const [id, disc] of discovered) claim(id, disc.filePath);
+
   // ── Specs ──────────────────────────────────────────────────────────────
   const specs: SpecNode[] = [];
-  for (const [id, disc] of discoverSpecs(rootDir)) {
+  const requests: FreshnessRequest[] = [];
+  for (const [id, disc] of discovered) {
     const fm = disc.parsed.frontmatter;
     const fmBlock = frontmatterBlock(disc.parsed.raw);
 
@@ -547,6 +696,11 @@ export function buildArtifactGraph(rootDir: string): ArtifactGraph {
     const approvalState: ApprovalStatus = getApprovalStatus(rootDir, disc.filePath);
     const explicitTerminal: ExplicitTerminal = explicitTerminalOf(fm.status);
     const derived: SpecStatus = deriveStatus(fm.phases, approvalState, explicitTerminal);
+
+    // SPEC-134 FR-16: only an approved spec whose build has not started is checked. Read
+    // from `derived`, because SPEC_STATUS_MAP below folds `planning` into `implementing`.
+    const checkable = derived === 'planning';
+    if (checkable) requests.push(freshnessRequest(id, disc, filesById));
 
     edges.push(...edgesFrom(fmBlock, id));
     specs.push({
@@ -568,12 +722,13 @@ export function buildArtifactGraph(rootDir: string): ArtifactGraph {
       // (which DO trust the literal, by design since #440) would refuse this spec.
       // Same predicate those commands use, so the two surfaces can't drift again.
       literalStatusTerminal: isTerminalSpecStatus(fm.status),
+      ...(checkable ? { freshness: NOT_CHECKED } : {}),
     });
   }
 
   // ── ADRs ───────────────────────────────────────────────────────────────
   const adrs: AdrNode[] = [];
-  for (const a of listAdrs(rootDir)) {
+  for (const a of adrSummaries) {
     let fmBlock = '';
     try {
       fmBlock = frontmatterBlock(fs.readFileSync(a.filePath, 'utf-8'));
@@ -593,5 +748,5 @@ export function buildArtifactGraph(rootDir: string): ArtifactGraph {
   // Omit `edges` entirely when none found (the resolver handles absent).
   const graph: ArtifactGraph = { epics, specs, adrs };
   if (edges.length > 0) (graph as { edges?: Edge[] }).edges = edges;
-  return graph;
+  return { graph, requests };
 }

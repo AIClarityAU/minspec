@@ -18,6 +18,8 @@ import {
   resolveCorruption,
   formatNextTaskLabel,
   formatImperativeForSignpost,
+  isFreshnessTask,
+  type Freshness,
   type ArtifactGraph,
   type EpicNode,
   type SpecNode,
@@ -982,6 +984,114 @@ const HOLE_OPEN: SpecNode['implementHole'] = {
   nextItem: 'Wire the adapter',
 };
 const HOLE_NONE: SpecNode['implementHole'] = { kind: 'missing-tasks' };
+
+// =====================================================================
+// SPEC-134 FR-17 - the next task is "refresh", not "build"
+// =====================================================================
+describe('SPEC-134 FR-17 - a spec not known to be fresh is never sent to be built', () => {
+  const baseline = { commit: 'abcdef0123456789abcdef0123456789abcdef01', derived: true };
+  const FRESH: Freshness = { state: 'fresh', baseline };
+  const stale = (...files: [string, ...string[]]): Freshness => ({
+    state: 'stale',
+    baseline,
+    changed: [
+      { kind: 'file', name: files[0] },
+      ...files.slice(1).map((name) => ({ kind: 'file' as const, name })),
+      { kind: 'target', name: 'SPEC-026' },
+    ],
+    unchecked: ['sub/x.ts: in a submodule'],
+  });
+  const STALE = stale('src/a.ts');
+  const UNKNOWN: Freshness = { state: 'unknown', baseline: null, reason: 'shallow clone' };
+  const planning = (freshness: Freshness | undefined, extra: Partial<SpecNode> = {}) =>
+    graph({
+      epics: [mkEpic('EPIC-001', 'active', { order: 1 })],
+      specs: [
+        mkSpec('SPEC-001', 'implementing', 'approved', {
+          epic: 'EPIC-001',
+          phase: 'implement',
+          implementHole: HOLE_OPEN,
+          ...(freshness ? { freshness } : {}),
+          ...extra,
+        }),
+      ],
+    });
+
+  it('fresh gives exactly the output of a spec with no freshness', () => {
+    expect(resolvePipeline(planning(FRESH))).toEqual(resolvePipeline(planning(undefined)));
+    expect(resolvePipeline(planning(FRESH))[0].imperative).toBe('Implement SPEC-001: Wire the adapter');
+  });
+
+  for (const phase of ['plan', 'tasks', 'implement'] as const) {
+    for (const hole of [HOLE_OPEN, HOLE_NONE, undefined]) {
+      for (const freshness of [STALE, UNKNOWN]) {
+        it(`${freshness.state} in ${phase} with ${hole?.kind ?? 'no hole'}: one task, no build, no approval`, () => {
+          const tasks = resolvePipeline(planning(freshness, { phase, implementHole: hole }));
+          expect(tasks).toHaveLength(1);
+          expect(tasks[0].kind).toBe('phase-action');
+          expect(tasks[0].targetId).toBe('SPEC-001');
+          expect(tasks[0].imperative).toMatch(freshness.state === 'stale' ? /^Refresh SPEC-001/ : /^Check SPEC-001/);
+          expect(tasks[0].imperative).not.toMatch(/Implement|Approve|Break|Finish/);
+          expect(isFreshnessTask(tasks[0])).toBe(true);
+        });
+      }
+    }
+  }
+
+  for (const n of [1, 2, 9]) {
+    it(`a refresh names all ${n} changed files and the changed target`, () => {
+      const files = Array.from({ length: n }, (_, i) => `src/__file_${i}__.ts`) as [string, ...string[]];
+      const task = resolveNextTask(planning(stale(...files)))!;
+      for (const name of [...files, 'SPEC-026']) {
+        expect(task.imperative).toContain(name);
+        expect(task.evidence.explanation).toContain(name);
+      }
+      expect(task.evidence.refs).toEqual(['EPIC-001', 'SPEC-001', 'SPEC-026']);
+      // The one-line label strips emphasis marks, and must not rename the file doing it.
+      expect(formatNextTaskLabel(task)).toContain(files[0]);
+    });
+  }
+
+  it('marks a derived baseline as derived, and a recorded one not; lists what was not checked', () => {
+    const explain = (f: Freshness) => resolveNextTask(planning(f))!.evidence.explanation;
+    expect(explain(STALE)).toContain('abcdef012345 (derived from git history, not recorded)');
+    expect(explain(STALE)).toContain('Could not check: sub/x.ts: in a submodule');
+    expect(explain({ ...UNKNOWN, baseline })).toContain('derived from git history');
+    const recorded = explain({ ...STALE, baseline: { ...baseline, derived: false } } as Freshness);
+    expect(recorded).toContain('abcdef012345');
+    expect(recorded).not.toContain('derived');
+  });
+
+  it('unknown says freshness could not be checked, and why', () => {
+    const task = resolveNextTask(planning(UNKNOWN))!;
+    expect(formatNextTaskLabel(task)).toContain('freshness could not be checked - shallow clone');
+    expect(task.evidence.explanation).toContain('shallow clone');
+  });
+
+  it('takes the class of the build action it replaces, or pending when there is none (INV-6)', () => {
+    const cls = (f: Freshness | undefined, extra: Partial<SpecNode> = {}) =>
+      resolveNextTask(planning(f, extra))?.severityClass;
+    for (const f of [STALE, UNKNOWN]) {
+      for (const phase of ['tasks', 'implement'] as const) {
+        for (const implementHole of [HOLE_OPEN, HOLE_NONE]) {
+          const extra = { phase, implementHole };
+          expect(cls(f, extra)).toBe(cls(undefined, extra));
+        }
+      }
+      expect(cls(f, { phase: 'plan' })).toBe('pending');
+    }
+    expect(cls(undefined)).toBe('blocked-ready');
+  });
+
+  it('control: an unapproved spec keeps its approval task, and an ordinary task is not a freshness task', () => {
+    const g = planning(STALE);
+    g.specs[0].approvalState = 'unapproved';
+    const kinds = new Set(resolvePipeline(g).map((t) => t.kind));
+    expect([...kinds]).toEqual(['spec-approve']);
+    expect(isFreshnessTask(resolveNextTask(g)!)).toBe(false);
+    expect(isFreshnessTask(resolveNextTask(planning(FRESH))!)).toBe(false);
+  });
+});
 
 describe('INV-PA — phase-action implement-hole node (#1436)', () => {
   it('INV-PA-1: an approved, implementing spec with open tasks emits phase-action naming the next item', () => {

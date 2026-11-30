@@ -13,11 +13,18 @@
 import * as vscode from 'vscode';
 import {
   formatImperativeForSignpost,
+  isFreshnessTask,
   resolveNextTask,
+  type ArtifactGraph,
   type NextTask,
   type ReviewPrNode,
 } from '@aiclarity/shared';
-import { buildArtifactGraph, artifactFileIndex } from '../lib/artifact-graph';
+import {
+  artifactFileIndex,
+  buildArtifactGraph,
+  buildArtifactGraphWithCheck,
+  buildCheckedArtifactGraph,
+} from '../lib/artifact-graph';
 
 const CLEAR_MESSAGE = "MinSpec: nothing to review — you're clear. ✓";
 
@@ -39,6 +46,52 @@ export function computeNextTask(
 }
 
 /**
+ * The debounced status-bar refresh (SPEC-134 FR-17). Each call paints the unchecked graph at
+ * once, where freshness reads "not checked yet". It then checks freshness against local git
+ * in the background and paints again. Activation never calls it.
+ *
+ * One check runs at a time, always on the newest scan, and an overtaken result is never
+ * painted. If a check fails, the unchecked paint stays, so a failure never shows as "clear".
+ */
+export function createNextTaskRefresh(
+  workspaceRoot: string,
+  paint: (task: NextTask | null) => void,
+): () => void {
+  let latest = 0;
+  let waiting: { id: number; check: () => Promise<ArtifactGraph> } | undefined;
+  let running = false;
+
+  const runChecks = async (): Promise<void> => {
+    running = true;
+    while (waiting) {
+      const { id, check } = waiting;
+      waiting = undefined;
+      try {
+        const task = resolveNextTask(await check());
+        if (id === latest) paint(task);
+      } catch (err) {
+        console.warn(`[minspec] spec freshness was not checked: ${String(err)}`);
+      }
+    }
+    running = false;
+  };
+
+  return () => {
+    const id = ++latest;
+    waiting = undefined;
+    try {
+      const { graph, check } = buildArtifactGraphWithCheck(workspaceRoot);
+      paint(resolveNextTask(graph));
+      waiting = { id, check };
+    } catch {
+      paint(null); // the same fail-safe as computeNextTask
+      return;
+    }
+    if (!running) void runChecks();
+  };
+}
+
+/**
  * Build the `minspec.nextTask` handler bound to a workspace root.
  */
 export function nextTaskCommand(workspaceRoot: string): () => Promise<void> {
@@ -50,7 +103,9 @@ export function nextTaskCommand(workspaceRoot: string): () => Promise<void> {
 
     let task: NextTask | null;
     try {
-      task = resolveNextTask(buildArtifactGraph(workspaceRoot));
+      const graph = buildCheckedArtifactGraph(workspaceRoot);
+      vscode.window.setStatusBarMessage('MinSpec: finding the next task…', graph);
+      task = resolveNextTask(await graph);
     } catch {
       // Degrade: a malformed/partial workspace must never crash the signpost.
       vscode.window.showInformationMessage(CLEAR_MESSAGE);
@@ -84,6 +139,10 @@ export function nextTaskCommand(workspaceRoot: string): () => Promise<void> {
 
     // One-line toast — same normalization as the status bar (#1596), so raw
     // tasks.md markdown/metadata never reaches it either.
-    vscode.window.showInformationMessage(`MinSpec: ${formatImperativeForSignpost(task.imperative)}`);
+    // A refresh names everything that changed (SPEC-134 FR-17), which one line would cut short.
+    const message = isFreshnessTask(task)
+      ? task.evidence.explanation
+      : formatImperativeForSignpost(task.imperative);
+    vscode.window.showInformationMessage(`MinSpec: ${message}`);
   };
 }

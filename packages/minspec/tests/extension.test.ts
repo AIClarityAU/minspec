@@ -243,11 +243,13 @@ vi.mock('../src/views/status-bar', async (importOriginal) => ({
   MinSpecTidyPrimaryStatusBar: vi.fn(function () { return mockTidyPrimaryStatusBar; }),
   MinSpecQueueDepthStatusBar: vi.fn(function () { return mockQueueDepthStatusBar; }),
 }));
+const { mockPaintNextTask } = vi.hoisted(() => ({ mockPaintNextTask: vi.fn() }));
 // Stub the next-task command factory + cheap computeNextTask so activate's
 // status-bar wiring runs without building a real graph (no fs in this mock).
 vi.mock('../src/commands/next-task', () => ({
   nextTaskCommand: vi.fn(() => vi.fn()),
   computeNextTask: vi.fn(() => null),
+  createNextTaskRefresh: vi.fn(() => mockPaintNextTask),
 }));
 vi.mock('../src/views/spec-panel', () => ({
   SpecPanel: vi.fn(function () { return mockSpecPanel; }),
@@ -485,6 +487,29 @@ describe('activate()', () => {
       'minspec.acceptEpic',
     ]) {
       expect(registeredCommands.has(cmd), `missing command: ${cmd}`).toBe(true);
+    }
+  });
+
+  // SPEC-134 FR-17: activation starts no freshness check. `computeNextTask` never runs git
+  // (spec-freshness-git.test.ts, next-task-command.test.ts); only the refresh does. The
+  // control proves the same refresh runs once a spec file changes.
+  it('the initial paint starts no freshness check; a later file change does', () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(computeNextTask).mockClear();
+      mockPaintNextTask.mockClear();
+      activate(makeMockContext());
+      vi.advanceTimersByTime(5_000);
+      expect(computeNextTask).toHaveBeenCalledTimes(1);
+      expect(mockPaintNextTask).not.toHaveBeenCalled();
+
+      const specWatcher = vi.mocked(vscode.workspace.createFileSystemWatcher).mock.results.at(0)?.value;
+      vi.mocked(specWatcher.onDidChange).mock.calls[0][0]();
+      vi.advanceTimersByTime(5_000);
+      expect(mockPaintNextTask).toHaveBeenCalledTimes(1);
+      expect(computeNextTask).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
     }
   });
 
