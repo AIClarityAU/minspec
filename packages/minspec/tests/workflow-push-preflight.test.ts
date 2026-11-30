@@ -174,20 +174,28 @@ describe('pre-push blocks an App-credentialed workflow push', () => {
   });
 
   /**
-   * Anti-vacuity for the credential verdict (#1154). The hook cases below are only
-   * meaningful if the verdict each fixture claims is the one the hook actually sees.
-   * The "human credential" case is the dangerous one: its remote is a local bare repo,
-   * so the probe fails open to not-app WHATEVER the fixture intends — that case would
-   * stay green even if the App fixture's verdict silently stopped holding. Assert the
-   * verdict per fixture, under a hostile ambient global config answering the opposite
-   * way, so a fixture whose verdict comes from the machine fails here, loudly, instead
-   * of inverting an assertion further down.
+   * Anti-vacuity for the fixture's credential chain (#1154).
+   *
+   * The hook cases below get their verdict from MINSPEC_FAKE_APP_CRED (see repoEnv),
+   * because their remote is a local bare repo where the real probe fails open by
+   * design. So this does NOT claim to prove which verdict the hook sees; the seam
+   * decides that. What it proves is that the credential helper makeRepo writes is
+   * hermetic: run the REAL probe in each fixture with the seam UNSET, against an
+   * https target (so the probe gets past its non-https fail-open and actually runs
+   * `git credential fill`), under a hostile global helper answering the OPPOSITE way.
+   * The fixture's answer must win. If the chain reset in makeRepo were lost, the
+   * hostile global would answer first and this fails, for both directions.
+   *
+   * The URL is never contacted: `git credential fill` only asks the configured
+   * helpers, and every helper here is a shell function printing a fake username.
+   * The URL is a bare target (as `git push https://… main` passes one), so the
+   * fixture's own `origin` stays the local bare remote the hook cases push to.
    */
   it.each([
     { credentialIsApp: true, expected: 'app', ambient: 'a-human' },
     { credentialIsApp: false, expected: 'not-app', ambient: 'x-access-token' },
   ])(
-    'the fixture verdict is the one the hook sees (credentialIsApp=$credentialIsApp, ambient=$ambient)',
+    'the fixture helper beats a hostile global one in the real probe (credentialIsApp=$credentialIsApp, ambient=$ambient)',
     ({ credentialIsApp, expected, ambient }) => {
       const { work } = makeRepo({ credentialIsApp });
       const cfgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'minspec-gitcfg-'));
@@ -195,21 +203,26 @@ describe('pre-push blocks an App-credentialed workflow push', () => {
       const hostile = path.join(cfgDir, 'gitconfig');
       fs.writeFileSync(
         hostile,
-        `[credential]\n\thelper = "!f() { echo username=${ambient}; echo password=x; }; f"\n`,
+        `[credential]\n\thelper = "!f() { echo username=${ambient}; echo password=fake-not-a-token; }; f"\n`,
       );
-      const r = spawnSync(
-        'bash',
-        [
-          '-c',
-          `. "${path.join(work, 'scripts/lib/workflow-paths.sh')}"; ` +
-            'if push_credential_is_app_token origin; then echo app; else echo not-app; fi',
-        ],
-        {
-          cwd: work,
-          encoding: 'utf8',
-          env: { ...ISOLATED_ENV, ...repoEnv.get(work), GIT_CONFIG_GLOBAL: hostile },
-          timeout: 15_000,
-        },
+      // Seam explicitly removed, so the verdict can only come from a credential helper.
+      const env: NodeJS.ProcessEnv = { ...ISOLATED_ENV, ...repoEnv.get(work), GIT_CONFIG_GLOBAL: hostile };
+      delete env.MINSPEC_FAKE_APP_CRED;
+      const run = (cmd: string) =>
+        spawnSync(
+          'bash',
+          ['-c', `. "${path.join(work, 'scripts/lib/workflow-paths.sh')}"; ${cmd}`],
+          { cwd: work, encoding: 'utf8', env, timeout: 15_000 },
+        );
+
+      // Control: the hostile global really is in play and really answers `ambient`
+      // (credential.helper reset ignored here: ask git for the global value alone).
+      const globalHelper = run('git config --global --get-all credential.helper');
+      expect(globalHelper.stdout, globalHelper.stderr).toContain(`username=${ambient}`);
+
+      const r = run(
+        "if push_credential_is_app_token 'https://example.invalid/fake/repo.git'; " +
+          'then echo app; else echo not-app; fi',
       );
       expect(r.stdout.trim(), r.stderr).toBe(expected);
     },
