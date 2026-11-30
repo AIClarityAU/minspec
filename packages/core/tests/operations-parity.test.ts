@@ -341,6 +341,26 @@ describe('the two ways in offer one set (FR-10, FR-11, FR-26)', () => {
     expect(frames[1].result).toEqual({});
   });
 
+  // MCP revision 2026-07-28 drops the initialize/initialized handshake: a client of that
+  // revision sends no initialize and carries protocol version, client identity and
+  // capabilities per request in params._meta (#1217). This server keeps no per-connection
+  // state, so such a client must be served exactly like one that did the handshake. If a
+  // handler ever starts gating on a prior initialize, or rejecting unknown params keys,
+  // this test goes red.
+  it('serves a client that never sends initialize and carries per-request _meta (#1217)', () => {
+    const meta = { protocolVersion: '2026-07-28', clientInfo: { name: 't', version: '0' }, capabilities: {} };
+    const stateless = session([
+      { jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: meta } },
+      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { _meta: meta, name: 'hash', arguments: { spec: 'specs/a.md' } } },
+    ]);
+    expect(stateless.status).toBe(0);
+    expect(stateless.frames.map((f) => f.id)).toEqual([1, 2]);
+    expect(stateless.frames.every((f) => f.error === undefined)).toBe(true);
+    const withHandshake = session([...handshake, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'hash', arguments: { spec: 'specs/a.md' } } }]);
+    expect(stateless.frames[0].result).toEqual(withHandshake.frames[2].result);
+    expect(JSON.parse(stateless.frames[1].result.content[0].text)).toEqual(JSON.parse(withHandshake.frames[3].result.content[0].text));
+  });
+
   it('an unknown method is -32601; an unknown notification gets no reply', () => {
     const { frames } = session([
       { jsonrpc: '2.0', id: 7, method: 'resources/list' },
