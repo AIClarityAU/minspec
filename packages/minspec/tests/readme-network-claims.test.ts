@@ -148,6 +148,7 @@ const NETWORK_FEATURES: readonly NetworkFeature[] = [
  */
 const LOCAL_ONLY: Readonly<Record<string, string>> = {
   'lib/build-provenance.ts': 'git rev-parse, cat-file, merge-base, rev-list against the open workspace',
+  'lib/spec-freshness-git.ts': 'git config --get-regexp, rev-parse, rev-list, diff-tree, status, ls-files, cat-file; refuses a partial clone before any object read; never fetches',
   'lib/git-analyzer.ts': 'local git diff, status and show through the simple-git library',
   'lib/approval.ts': 'git hash-object, update-ref, cat-file, log, show, config user.email',
   'lib/approve-commit.ts': 'git add and git commit of the approval, and local ref reads; never pushes',
