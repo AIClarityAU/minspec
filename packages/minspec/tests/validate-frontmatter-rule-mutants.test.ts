@@ -319,8 +319,9 @@ const MUTANTS: Mutant[] = [
     severity: 'FAIL',
     expect: /DR frontmatter — field `approved-by` is a retired spelling/,
     mutate: (f) => replaceOnce(f, 'docs/decisions/DR-001.md', 'date: 2026-01-01\n---', 'date: 2026-01-01\napproved-by: x\n---'),
-  },  {
-    rules: ['27'],
+  },
+  {
+    rules: ['31'],
     name: 'spec-set design.md status lags its requirements.md (SPEC-212)',
     severity: 'WARN',
     expect: /spec-set-status specs\/demo\/SPEC-001-alpha: design\.md says "status: new" but requirements\.md says "status: specifying"/,

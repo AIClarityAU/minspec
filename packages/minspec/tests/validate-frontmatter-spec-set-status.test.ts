@@ -1,5 +1,5 @@
 /**
- * SPEC-212 task 3.3 (#972) - Rule 27 of `scripts/validate-frontmatter.ts`, the
+ * SPEC-212 task 3.3 (#972) - Rule 31 of `scripts/validate-frontmatter.ts`, the
  * commit/CI surface of the spec-set literal status-agreement rule (FR-5: same lens
  * everywhere). The extension command and this rule call the same pair of functions,
  * `readSpecSetStatusFiles` + `validateSpecSetStatusAgreement`; these cases prove the
@@ -58,7 +58,7 @@ function withTmp(fn: (dir: string) => void): void {
   }
 }
 
-describe('SPEC-212 Rule 27 - spec-set status agreement on the npm run validate path', () => {
+describe('SPEC-212 Rule 31 - spec-set status agreement on the npm run validate path', () => {
   it('a lagging set prints one WARN naming design.md, and the run still exits 0', () => {
     withTmp((dir) => {
       writeSet(dir, { requirements: 'implementing', design: 'specifying', tasks: 'implementing' });
@@ -106,8 +106,8 @@ describe('SPEC-212 Rule 27 - spec-set status agreement on the npm run validate p
       expect(lines).toHaveLength(1);
       expect(lines[0]).toContain('design.md');
       expect(lines[0]).toMatch(/cannot read/i);
-      // The exit code here is not Rule 27's: FATAL rules elsewhere in the script fail
-      // closed on the same unreadable file (invariant 2). Rule 27 itself only warns.
+      // The exit code here is not Rule 31's: FATAL rules elsewhere in the script fail
+      // closed on the same unreadable file (invariant 2). Rule 31 itself only warns.
       expect(output.split('\n').filter((l) => l.startsWith('FAIL') && l.includes("Cannot read design.md's status"))).toEqual([]);
     });
   }, 60_000);

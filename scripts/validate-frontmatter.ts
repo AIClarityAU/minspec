@@ -357,7 +357,7 @@ if (epicRegistry.fileCount > 0 && epicRefs.size === 0) {
   });
 }
 
-// Rule 27 (non-fatal, #972, SPEC-212): one status per spec-set. For each
+// Rule 31 (non-fatal, #972, SPEC-212): one status per spec-set. For each
 // `SPEC-NNN-*/` directory holding a requirements.md, warn when design.md or tasks.md
 // carries a LITERAL `status:` line behind requirements.md's (or, under a terminal
 // requirements.md, a different one), and when any of the three files' status cannot be
@@ -367,9 +367,9 @@ if (epicRegistry.fileCount > 0 && epicRefs.size === 0) {
 // the commit/CI path and the editor read one lens. WARNS only (SPEC-212 DQ-3): it never
 // fails the build, matching the extension's warning severity.
 {
-  const specFiles = listCorpus('Rule 27', specsDir, '.md', false);
+  const specFiles = listCorpus('Rule 31', specsDir, '.md', false);
   const dirs = [...new Set(specFiles.map((f) => dirname(f)))].sort();
-  eachFile('Rule 27', dirs, false, (dir) => {
+  eachFile('Rule 31', dirs, false, (dir) => {
     const result = validateSpecSetStatusAgreement(readSpecSetStatusFiles(dir));
     for (const v of result.violations) {
       warn(`spec-set-status ${relative(ROOT, dir)}: ${v.message}`);

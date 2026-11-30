@@ -1,7 +1,7 @@
 ---
 id: SPEC-076
 type: design
-status: planning
+status: done
 product: minspec
 epic: EPIC-002  # Signpost Integrity
 ---
