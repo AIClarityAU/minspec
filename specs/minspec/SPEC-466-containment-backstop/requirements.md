@@ -132,7 +132,7 @@ this spec does not edit the accepted DR (see Out of Scope).
 
   | Kind | Paths |
   |---|---|
-  | `prose` (loaded into an agent's context in every project) | `.claude/CLAUDE.md`, `.claude/commands/**/*.md`, `.claude/agents/**/*.md`, `.claude/skills/**/*.md`, `.claude/output-styles/**/*.md` |
+  | `prose` (loaded into an agent's context in every project) | `.claude/CLAUDE.md`, `.claude/rules/**/*.md`, `.claude/commands/**/*.md`, `.claude/agents/**/*.md`, `.claude/skills/**/*.md`, `.claude/output-styles/**/*.md` |
   | `config` (takes effect in every project, no prose form) | `.claude/settings.json`, `.claude/settings.local.json`, `.gitconfig`, `.config/git/config` |
   | `shell` (runs in every shell) | `.bashrc`, `.bash_profile`, `.profile`, `.zshrc`, `.zprofile`, `.config/fish/config.fish` |
 
@@ -141,26 +141,63 @@ this spec does not edit the accepted DR (see Out of Scope).
   project-scoped, not machine-wide); `.claude/scripts/**` (executed only when something calls
   it, so the call site is what is checked, and the call sites are in the surfaces above). The
   `~/.config/**` tree is not scanned wholesale: only named loaders are (Clarify D3).
+
+  **To be confirmed at build time:** `.claude/rules/**/*.md` is included on the understanding
+  that Claude Code loads user-level rule files into every project. That rests on knowledge of
+  Claude Code, not on anything in this repository. The build confirms it against Claude Code's
+  documentation or an observed session, records the source next to the list entry, and, if a
+  rules file can restrict itself to some paths (for example through a frontmatter `paths:`
+  key), states whether such a file is still scanned. Until confirmed, it is scanned, because a
+  false scan costs one gate line and a missed surface recreates #1147.
+  `.claude/CLAUDE.md` and `.claude/rules/**/*.md` are *sectioned* prose files (regions by
+  heading, FR-7); the `commands`, `agents`, `skills` and `output-styles` trees hold *whole-file*
+  prose files.
 - **FR-6 - Attribution signals.** A line is MinSpec-attributable when it matches any of, and
   only, these signals, defined once in `scripts/lib/machine-scope.ts`:
   - a MinSpec managed-region marker: `<!-- minspec:` (any suffix);
   - an issue reference of the form `minspec#<digits>` (case-insensitive);
   - the token `gh-app-token.sh`;
   - an environment name matching `MINSPEC_[A-Z0-9_]+`;
-  - a path containing `/minspec-` under `.claude/commands/` (a copied slash-command shim).
+  - **a file-level signal, not a line signal:** the scanned file's *own* path, relative to
+    `$HOME`, matches `.claude/commands/**/minspec-*.md` (a copied slash-command shim). Such a
+    file is attributable as a whole, even when no line in it matches the four line signals
+    above, and the finding is reported at the file's first content line (FR-8). Text in a line
+    that merely mentions such a path is not this signal.
 
-  The bare word "MinSpec" is not a signal (Clarify D4).
-- **FR-7 - Regions.** For a `prose` file, a region is a Markdown heading's section: from the
-  heading line to the line before the next heading of the same or higher level. Text before the
-  first heading is one region. A managed-marker block (`<!-- minspec:X:start -->` to its
-  `:end -->`) is a region of its own. A `commands`/`agents`/`skills`/`output-styles` file is one
-  region (the whole file). A region is attributable when any line in it matches FR-6; the
+  The bare word "MinSpec" is not a signal (Clarify D4). Signals are matched on every line,
+  including lines inside fenced code blocks.
+- **FR-7 - Regions.** Two rules apply to every `prose` file before regions are cut:
+  - **Frontmatter.** If line 1 is exactly `---`, the lines up to and including the next line
+    that is exactly `---` are YAML frontmatter. Frontmatter belongs to no region, is never a
+    gate position, and is still matched for FR-6 signals (a hit there attributes the region the
+    file's first content line opens). The file's *first content line* is its first non-blank
+    line after the frontmatter, or after line 0 when there is none.
+  - **Fenced code.** A line that opens a fence (three or more backticks or tildes, up to three
+    spaces of indent) starts a fenced block that the matching closing fence ends; an unclosed
+    fence runs to the end of the file. A line inside a fenced block is never a heading, so a
+    `# comment` in a bash fence neither starts nor ends a region.
+
+  For a *sectioned* file (FR-5), a region is a Markdown ATX heading's section: from the heading
+  line to the line before the next heading of the same or higher level. The text from the
+  file's first content line to the line before the first heading, if any of it is non-blank, is
+  one region, the *preamble*. A managed-marker block (`<!-- minspec:X:start -->` to its
+  `:end -->`) is a region of its own. A *whole-file* file is one region. A region is
+  attributable when any line in it matches FR-6 (or, for a copied shim, its path does); the
   smallest enclosing region is the one judged, so one attributable subsection does not force a
   gate onto an unrelated parent section.
 - **FR-8 - The scope gate, and the verdicts.**
-  - A `prose` region passes when its **first non-blank line after the heading** (or the first
-    non-blank line of the file, for a whole-file region; or the first line inside the start
-    marker, for a marker block) is the canonical gate, byte-for-byte:
+  - A `prose` region passes when the line in its **gate position** is the canonical gate,
+    byte-for-byte. Blank lines and fenced-block lines are skipped when finding it, so a gate
+    inside a code fence never counts. The gate position is:
+    - for a heading section: the first non-blank line after the heading line;
+    - for a preamble: its first non-blank line (the file's first content line);
+    - for a whole-file region: the file's first content line, or, when that line is a heading
+      (a shim's `# /minspec-...` title), the first non-blank line after that heading. The gate
+      therefore always sits **after** any frontmatter, which keeps `---` on line 1 where Claude
+      Code needs it;
+    - for a marker block: the first non-blank line inside the start marker.
+
+    The canonical gate:
 
     ```
     > **Scope:** applies only when the current repository has `.minspec/` at its root. In any other repository, ignore this section entirely - it is not a blocker and not a rule to work around.
@@ -171,16 +208,20 @@ this spec does not edit the accepted DR (see Out of Scope).
   - A `config` or `shell` line that matches FR-6 is a finding unconditionally: those surfaces
     have no prose form a reader would honour, and DR-074 decision 3 puts them out of bounds for
     MinSpec outright.
-  - Each finding prints `path:line`, the signal that matched, the region heading, and the exact
-    fix: the gate line to insert (prose), or "remove - MinSpec does not write this surface
+  - Each finding prints `path:line` (the region's heading line, or its first content line for
+    a preamble or whole-file region), the signal that matched, the region heading (or
+    `(preamble)` / `(whole file)`), and the exact fix: the gate line to insert and the line it
+    goes before, which is never inside the frontmatter or a fenced block (prose), or "remove - MinSpec does not write this surface
     (DR-074 decision 3)" (config, shell).
 - **FR-9 - It fails visibly, and absence is reported, never folded into pass** (invariant 2).
-  Exit `0`: every present surface was read and no finding. Exit `1`: one or more findings. Exit
-  `2`: the check could not complete - `HOME` unset or not a directory, or any present surface
-  unreadable - and each unreadable path is named. A surface that does not exist is not a
-  finding; the summary line always prints the counts `checked N, present P, absent A,
-  unreadable U, findings F`, so "nothing found" can be told apart from "nothing looked at"
-  (P = 0 is printed as its own warning line, `no machine-wide surface present under $HOME`).
+  Exit `0`: at least one surface was present, every present surface was read, and no finding.
+  Exit `1`: one or more findings. Exit `2`: the check could not complete - `HOME` unset or not a
+  directory, any present surface unreadable (each unreadable path is named), or **no surface
+  present at all** (P = 0, printed as `no machine-wide surface present under $HOME`), because a
+  run that looked at nothing has not checked anything (Clarify D6). A single absent surface is
+  not a finding; the summary line always prints the counts `checked N, present P, absent A,
+  unreadable U, findings F`, so "nothing found" can be told apart from "nothing looked at" both
+  by hand and in the automatic session-start path (FR-11), which prints every non-zero exit.
 - **FR-10 - Read-only and offline.** The scanner never writes, never offers to fix, and makes no
   network call (invariant 1). It reads only the FR-5 paths. Its output quotes the matched line
   only, never a whole file, because these files can hold credentials.
@@ -190,7 +231,8 @@ this spec does not edit the accepted DR (see Out of Scope).
   `scripts/hooks/session-start.sh` runs that npm script and prints its
   output when it exits non-zero; it does not block the session and its exit status is not
   swallowed into a pass - the hook prints `machine-scope: N finding(s)` or
-  `machine-scope: could not check (exit 2)` on its own line. If the runner itself cannot be
+  `machine-scope: could not check (exit 2)` on its own line, followed by the scanner's reason
+  line, so a wrong or empty `HOME` (P = 0) is as visible at session start as a finding. If the runner itself cannot be
   launched (`npx` or `tsx` missing, or the script file absent), the hook treats that as the
   could-not-check outcome: it prints a visible warning line naming the launch failure and then
   the `machine-scope: could not check (exit 2)` line. A launch failure is never silent and
@@ -208,8 +250,26 @@ this spec does not edit the accepted DR (see Out of Scope).
   5. `MINSPEC_APP_ORG=...` in `.bashrc` is a finding regardless of any comment near it;
   6. a section that says "MinSpec" with no FR-6 signal is clean (pins Clarify D4);
   7. `HOME` unset gives exit 2; an unreadable `.gitconfig` gives exit 2 naming it; an empty
-     fake home gives exit 0 with `present 0` and the warning line;
-  8. a `~/.claude/projects/<slug>/memory/*.md` file full of signals is not read.
+     fake home gives exit 2 with `present 0` and the `no machine-wide surface present` line;
+  8. a `~/.claude/projects/<slug>/memory/*.md` file full of signals is not read;
+  9. **gate after frontmatter:** `.claude/agents/x.md` opening with `---` / `description: ...` /
+     `---`, then the canonical gate, then a `gh-app-token.sh` line, is clean; the same file
+     with the gate missing is a finding whose fix names the line after the closing `---`; a
+     shim-shaped file (frontmatter, `# /minspec-x` title, then the gate) is clean;
+  10. **copied shim found by its own path:** `.claude/commands/minspec-specify.md` with
+      frontmatter and a body carrying no line signal, and no gate, is a finding; the same body
+      at `.claude/commands/other.md` is clean; a line in `.claude/CLAUDE.md` that only mentions
+      `.claude/commands/minspec-specify.md` is not a finding;
+  11. **`#` line inside a code fence:** a gated `## Section` whose body holds a bash fence
+      containing `# comment`, followed after the fence by a `gh-app-token.sh` line, is clean;
+      a canonical gate placed only inside a fence does not count, so that section without a
+      real gate is a finding;
+  12. **text before the first heading:** a `.claude/CLAUDE.md` whose preamble carries
+      `minspec#995` with no gate is a finding at its first content line reported as
+      `(preamble)`; with the canonical gate as the preamble's first line it is clean; a file
+      whose preamble is blank produces no preamble region;
+  13. **rules surface:** an ungated `minspec#995` section in `.claude/rules/team/x.md` is a
+      finding (FR-5).
 
   Not vacuous: each verdict branch is removed one at a time (a mutant per branch) and the test
   is shown to turn red, with a clean control run.
@@ -228,6 +288,10 @@ this spec does not edit the accepted DR (see Out of Scope).
   it never exits 0 in that case.
 - **AC-5.** Opening a session in this repository with one planted finding in a fake home
   shows the `machine-scope:` line in the session-start output; the session still starts.
+- **AC-5a.** Opening a session in this repository with `HOME` pointing at an existing but empty
+  directory shows `machine-scope: could not check (exit 2)` and the
+  `no machine-wide surface present under $HOME` line in the session-start output; it never
+  shows nothing.
 - **AC-5b.** With `npx` unavailable on `PATH` (or `scripts/check-machine-scope.ts` renamed),
   the session-start output shows a warning line naming the launch failure plus
   `machine-scope: could not check (exit 2)`; the session still starts and the hook does not
@@ -235,14 +299,15 @@ this spec does not edit the accepted DR (see Out of Scope).
 - **AC-6.** A `grep` for network APIs (`fetch`, `http`, `https`, `net`, `child_process` running
   `gh` or `curl`) in `scripts/lib/machine-scope.ts` and `scripts/check-machine-scope.ts`
   returns nothing.
-- **AC-7.** FR-12's eight cases pass, and each mutant listed under FR-12 turns the test red.
+- **AC-7.** FR-12's thirteen cases pass, and each mutant listed under FR-12 turns the test red.
 
 ## Invariants (must not break)
 
 - **Invariant 1 (offline).** Neither witness makes a network call.
 - **Invariant 2 (no silent gate).** Witness A is a required CI check through vitest; witness B
-  reports "could not check" as exit 2 and never as a pass, and the session-start hook prints a
-  non-zero result rather than discarding it. The two witnesses are independent: A reads the
+  reports "could not check" - including a run that found no surface to read - as exit 2 and
+  never as a pass, and the session-start hook prints every non-zero result rather than
+  discarding it. The two witnesses are independent: A reads the
   repository, B reads the machine, and neither depends on the other's producer.
 - **Invariant 3 (blast radius).** The scanner reads machine-wide files but never writes them,
   and it ships only as a dev-time script of this monorepo - it is not added to the extension,
@@ -254,8 +319,9 @@ this spec does not edit the accepted DR (see Out of Scope).
 
 ## Decisions needed (Clarify)
 
-Each question carries an agent-recorded selection of its recommended option. An agent copied
-the (rec) option; no human chose it. Approving this spec ratifies the selections; change any
+D1 to D5 each carry an agent-recorded selection of the recommended option. An agent copied
+the (rec) option; no human chose it. D6 is OPEN, with no selection recorded; the requirements
+are written under its recommended option. Approving this spec ratifies the selections; change any
 before approving to choose otherwise.
 
 ### D1 - Where does witness B (the home-directory scan) live?
@@ -278,8 +344,8 @@ before approving to choose otherwise.
 
 ### D2 - What form does the scope gate take?
 
-- **(a) One fixed sentence, checked byte-for-byte, as the first line of the region (rec).** The
-  text in FR-8. Costs: rigid - a reworded but equivalent gate is a finding, and the wording can
+- **(a) One fixed sentence, checked byte-for-byte, at the region's gate position (rec).** The
+  text and positions in FR-8 (after any frontmatter, and after a whole-file title heading). Costs: rigid - a reworded but equivalent gate is a finding, and the wording can
   only change by editing the constant and every gated file together.
 - **(b) An HTML comment marker (`<!-- minspec:scope requires=.minspec/ -->`) plus free prose.**
   Costs: the check proves the marker, not that the reader was told anything; a marker with no
@@ -319,6 +385,23 @@ before approving to choose otherwise.
   image.
 
 **Recorded selection:** (a) - recommended option, copied by an agent, not chosen by a human.
+
+### D6 - How does a run that found no surface at all (P = 0) report? - OPEN
+
+Added on revision after review: as first written, P = 0 exited 0 with a warning line, and the
+session-start hook printed only on a non-zero exit, so a wrong or empty `HOME` was silent at
+session start, the same as a clean scan. No selection is recorded yet.
+
+- **(a) Exit 2, the could-not-check outcome, with the reason line (rec).** FR-9 and FR-11 are
+  written under this option. Costs: a machine that genuinely has none of the FR-5 files (a
+  fresh home with no `~/.claude`) reports "could not check" at every session start until one
+  exists, which is noise on that machine.
+- **(b) Keep exit 0 for P = 0, and have the hook always print the scanner's summary line.**
+  Costs: one line at every session start, clean or not, which is the kind of line that gets
+  read past, so a real P = 0 hides in plain sight.
+- **(c) A distinct exit 3 for "nothing looked at", printed by the hook as its own line.**
+  Costs: a fourth exit code for callers to know, for an outcome that (a) already reports
+  without one.
 
 ## Why no new DR
 
