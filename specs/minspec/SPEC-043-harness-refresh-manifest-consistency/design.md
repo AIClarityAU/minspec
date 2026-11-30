@@ -1,7 +1,7 @@
 ---
 id: SPEC-043
 type: design
-status: implementing
+status: done
 product: minspec
 epic: EPIC-002  # Signpost Integrity — derived-state truthfulness (harness-refresh hash manifest)
 ---

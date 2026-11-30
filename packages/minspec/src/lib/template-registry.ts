@@ -1607,7 +1607,14 @@ minspec_symlink_escapes() {
 }
 
 if [ "\${SYMLINK_GATE_OFF:-}" != "1" ]; then
-  minspec_sl_list=$(git diff --cached --raw --diff-filter=AMT | awk -F'\\t' '{ n = split($1, a, " "); if (a[2] == "120000") print $2 }')
+  # -z: NUL-delimited, so git never C-quotes a non-ASCII path (core.quotepath).
+  # R/C records carry TWO paths (source then destination): take the destination,
+  # which is where the symlink now lives. NULs become newlines for the awk state
+  # machine (a path containing a literal newline is not supported).
+  minspec_sl_list=$(git diff --cached --raw -z -M --diff-filter=AMTRC | tr '\\0' '\\n' | awk '
+    want == 0 { n = split(substr($0, 2), a, " "); st = substr(a[5], 1, 1); mode = a[2]; want = (st == "R" || st == "C") ? 2 : 1; next }
+    { want--; if (want == 0 && mode == "120000") print }
+  ')
   minspec_sl_fail=0
   while IFS= read -r minspec_sl_path; do
     [ -n "$minspec_sl_path" ] || continue
@@ -2274,7 +2281,8 @@ def staged_content(root, rel):
     try:
         out = subprocess.run(
             ["git", "show", ":" + rel],
-            cwd=root, capture_output=True, text=True, check=True,
+            cwd=root, capture_output=True, text=True, encoding="utf-8-sig",
+            check=True,
         )
         return out.stdout
     except Exception as exc:
@@ -2513,7 +2521,9 @@ def main():
         )
         def reader(rel):
             try:
-                with open(os.path.join(root, rel), "r", encoding="utf-8") as fh:
+                # utf-8-sig drops one leading BOM so FM_RE (anchored on "---")
+                # still sees the frontmatter of a marked spec (#2477).
+                with open(os.path.join(root, rel), "r", encoding="utf-8-sig") as fh:
                     return fh.read()
             except Exception as exc:
                 return exc
@@ -3100,8 +3110,10 @@ const CI_REVIEW_STACK_TEMPLATES: readonly ManagedRegionTemplate[] = [
     // the same machinery that syncs the guard, so they cannot drift apart again.
     //
     // Its own runtime dependencies — ai-review.yml and docs-lane.yml, which it reads to
-    // pin the shipped `run:` block and the hold pattern — are already managed templates,
-    // so the scaffolded set stays dependency-closed (managed-script-dependencies.test.ts).
+    // pin the shipped `run:` block and the hold pattern, and scripts/review-decide.sh and
+    // scripts/review-branch.sh, which it reads to pin the review protocol tokens (SPEC-211)
+    // — are already managed templates, so the scaffolded set stays dependency-closed
+    // (managed-script-dependencies.test.ts).
     name: 'ai-review-guard-test',
     outputPath: '.github/scripts/ai-review-guard.test.js',
     commentStyle: 'slash',
