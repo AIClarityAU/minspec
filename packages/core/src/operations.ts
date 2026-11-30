@@ -1,6 +1,6 @@
 // The operation table (SPEC-136 design: "The operation table"). One entry per operation; no
 // entry holds a rule of its own (FR-2) - each calls the library function the extension calls.
-// `validate`, `hash`, `status` and `next` are wired so far; later SPEC-136 tasks add the rest to the same table.
+// All six SPEC-136 operations are in the table: `validate`, `hash`, `status`, `next`, `activate` and `approve`.
 import * as fs from 'fs';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
