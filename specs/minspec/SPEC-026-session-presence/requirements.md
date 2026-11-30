@@ -633,8 +633,9 @@ Ranked most-to-least expensive to change after shipping.
   were grafted from the runners-up and the adversarial verdicts.
 - **Follow-up specs:** SPEC-027 (Tier-2 inter-session comms / auto-resolution).
 - **File ownership:** the frontmatter `implements:` list is planned ownership. It declares
-  the files this spec owns, including ones the build has not created yet, as SPEC-038
-  (spec code ownership) FR-1 and FR-3 require before approval. SPEC-038 FR-4 allows paths
+  the files this spec owns, whether or not they have been built. SPEC-038 (spec code
+  ownership) FR-3 requires a T3 or T4 spec past Clarify (`plan` in progress or later) to
+  declare ownership, written before the approval that covers it. SPEC-038 FR-4 allows paths
   that do not exist yet, so a listed path is not a claim that the file exists.
 - **Files to modify (allowlist for implementation agents):**
   - `packages/minspec/src/lib/presence.ts` (new — manager, record, `contendingLiveSessions`)
