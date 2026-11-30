@@ -7,6 +7,7 @@ product: minspec
 epic: EPIC-009  # Team Readiness — concurrent multi-session coordination
 depends_on: [SPEC-022]  # SPEC-022 FR-1 resolved the approvals race (per-spec sidecars); this spec adds presence + the concurrent-edit guard on top
 relates_to: [SPEC-015, DR-051]  # SPEC-015 status lanes own the status-bar surface this spec extends; DR-051 scopes worktree-steer to code (approvables edit on main)
+implements: [packages/minspec/src/lib/presence.ts, packages/minspec/src/lib/contention-advisory.ts, packages/minspec/src/commands/new-session-worktree.ts, packages/minspec/src/commands/show-sessions.ts, packages/minspec/tests/helpers/presence-fixtures.ts, packages/minspec/tests/presence.test.ts, packages/minspec/tests/presence-contention-parity.test.ts, packages/minspec/tests/prepare-commit-msg-hook.test.ts, packages/minspec/tests/pre-commit-cedit-gate.test.ts, packages/minspec/tests/pre-commit-approvable-main.test.ts, packages/minspec/tests/post-checkout-hook.test.ts, packages/minspec/tests/status-bar-presence.test.ts, packages/minspec/tests/show-sessions.test.ts, packages/minspec/tests/new-session-worktree.test.ts, packages/minspec/tests/claude-md-etiquette.test.ts, packages/minspec/tests/contention-advisory.test.ts, packages/minspec/tests/session-guard-acceptance.test.ts]
 phases:
   specify: done
   clarify: done   # 4 gating decisions resolved by Paul Harvey 2026-07-01 (see Resolved Decisions)
