@@ -11,7 +11,7 @@ relates_to: ["#3880", "#1022", "#2974", "#3515", "#1115", SPEC-140, SPEC-208, SP
 affects: [packages/minspec/src/lib/approval-recover.ts, packages/minspec/src/commands/commit-on-approve.ts]
 implements: none
 implements_reason: >-
-  Specify phase only. Which files this spec will own is decided at Plan (Decision D-1 is answered: ship FR-1 to FR-7 now). Expected surface: `packages/minspec/src/lib/approval-recover.ts` and `packages/minspec/src/commands/commit-on-approve.ts`.
+  Specify phase only. Which files this spec will own is decided at Plan (Decision D-1 is closed by a recorded selection: ship FR-1 to FR-7 now). Expected surface: `packages/minspec/src/lib/approval-recover.ts` and `packages/minspec/src/commands/commit-on-approve.ts`.
 ---
 
 # SPEC-383: A failed protected-branch approval recovery cleans up after itself and fails visibly
@@ -71,9 +71,9 @@ Claims below cite code. What is NOT knowable from code is stated as such.
    locks on the host's temp dir (`os.tmpdir()`), antivirus/file watchers, and
    `GIT_LITERAL_PATHSPECS`/env inheritance from the editor process. The result carries only the
    last stderr; it does not record WHICH step failed. The exact reason for this incident is
-   therefore unproven, and the log line cannot be recovered (the console was cleared). The
-   spec does not guess it; it makes the next occurrence self-describing (founder's answer to
-   D-1: ship FR-1 to FR-7 now).
+   therefore unproven. No log line for either failure has been recorded on #3880, as far as this
+   spec's author checked (all comments read 2026-12-01; none quotes the line). The spec does not
+   guess the reason; it makes the next occurrence self-describing (D-1: ship FR-1 to FR-7 now).
 4. **Push failure drops the branch and sha (cited, 2026-12-01).** In `approval-recover.ts` the
    `catch` around the push returns only `outcome` and `error`, although the commit exists by
    then. The fallback warning in `commit-on-approve.ts` then says "Approval written but NOT
@@ -113,8 +113,9 @@ Claims below cite code. What is NOT knowable from code is stated as such.
   The record is cleared when the same paths later land (an approval PR merges or the working
   tree matches origin/main).
 - **FR-6 (failing step recorded in the result).** `RecoverResult` gains a `step` field naming
-  where it failed, so FR-3/FR-4 do not parse stderr. It also gains the surviving `branch` and
-  commit `sha`, populated whenever a commit exists, including on `failed` and `offline`. Existing `outcome` values and the
+  where it failed, so FR-3/FR-4 do not parse stderr. Its existing optional `branch` and `sha`
+  fields (today set only on `recovered`, in `approval-recover.ts`) are populated whenever a
+  commit exists, including on `failed` and `offline`. Existing `outcome` values and the
   never-throws contract are unchanged.
 - **FR-7 (stale leftovers).** Before creating a new recovery branch, recovery deletes any prior
   local `approvals/*` branch of its own naming scheme that has no commit beyond its
@@ -158,7 +159,7 @@ Claims below cite code. What is NOT knowable from code is stated as such.
 ## Out of scope
 
 - Fixing the host-side trigger of the 2026-11-19 and 2026-12-01 failures: the cause is still
-  unknown (D-1 is answered; FR-1 to FR-7 ship without it). If AC-7 reproduces it, the trigger
+  unknown (D-1 is closed by a recorded selection; FR-1 to FR-7 ship without it). If AC-7 reproduces it, the trigger
   gets its own fix.
 - #1022 (approve commits but never pushes), #2974 (primary dirty after approval on protected
   main) and #3515 (acceptance stops at an open PR) are separate defects; this spec only covers
@@ -169,17 +170,22 @@ Claims below cite code. What is NOT knowable from code is stated as such.
 ## Decisions needed (Clarify)
 
 - **D-1: How is the host failure reason obtained?** The code cannot say why the host failed.
-  Options: (a) **(rec)** founder pastes the `approval recovery failed - ...` line from the
+  Options: (a) founder pastes the `approval recovery failed - ...` line from the
   editor log into #3880, so the spec can add a targeted fix on top of FR-1..FR-7; cost: one
-  human step, and the generic fixes ship without addressing the host cause. (b) ship FR-1..FR-7
-  only and let the next occurrence self-report via FR-3; cost: the founder hits the failure at
-  least once more.
+  human step, and the generic fixes ship without addressing the host cause. (b) **(rec)** ship
+  FR-1..FR-7 only and let the next occurrence self-report via FR-3; cost: the founder hits the
+  failure at least once more.
 
-  **Recorded selection: option (b), ship FR-1..FR-7 now.** Chosen by the founder, not an agent
-  pick, in queue item cq383, answered 2026-11-28 (UTC, from the item's answer record). His pick,
-  verbatim: "Ship FR-1..FR-7 now; paste the warning's reason into issue 3880 if a commit fails
-  again (rec)" (recorded note: "Ship now (Recommended)"). The spec's own (rec) was (a); he did
-  not take it, because the log line cannot be recovered (his reload cleared the console).
+  The recommendation moved from (a) to (b) on 2026-12-01, after the second occurrence, on
+  engineering grounds: FR-1 to FR-7 do not depend on the host's failure reason, so (a) would make
+  the whole fix wait on a step only a person can do; FR-3 makes the next failure record its own
+  reason, so (b) gets the same information without that step; the cost listed for (b), one more
+  failure, has now happened without these fixes (2026-12-01, #3880); and if a log line from
+  either failure turns up later it goes into #3880, with any trigger fix as separate work, which
+  (b) does not rule out.
+
+  **Recorded selection: the recommended option,** (b), ship FR-1..FR-7 now. Agent pick of the recommended option under DR-123, recorded 2026-12-01; no human choice is relied on for this entry. Sign-off ratifies it and may change it. The runner's queue item cq383 (answered 2026-11-28, before the second occurrence) reports the same answer, but it is not a committed record and carries no consent here; whoever signs off should confirm it.
+
 - **D-2: Where does the failure record live?** (a) **(rec)** a git-ignored file under
   `.minspec/` (for example `.minspec/recovery-failures.json`), simple and offline; cost: it is
   per-checkout, so the container cannot see the founder host's primary unless it is mounted.
