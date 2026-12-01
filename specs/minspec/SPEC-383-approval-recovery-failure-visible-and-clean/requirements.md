@@ -11,7 +11,7 @@ relates_to: ["#3880", "#1022", "#2974", "#3515", "#1115", SPEC-140, SPEC-208, SP
 affects: [packages/minspec/src/lib/approval-recover.ts, packages/minspec/src/commands/commit-on-approve.ts]
 implements: none
 implements_reason: >-
-  Specify phase only. Which files this spec will own is decided at Plan, after Decision D-1. Expected surface: `packages/minspec/src/lib/approval-recover.ts` and `packages/minspec/src/commands/commit-on-approve.ts`.
+  Specify phase only. Which files this spec will own is decided at Plan (Decision D-1 is answered: ship FR-1 to FR-7 now). Expected surface: `packages/minspec/src/lib/approval-recover.ts` and `packages/minspec/src/commands/commit-on-approve.ts`.
 ---
 
 # SPEC-383: A failed protected-branch approval recovery cleans up after itself and fails visibly
@@ -36,6 +36,13 @@ primary working tree; no approval PR opened. A local branch
 was never pushed. A runner job later carried the same bytes to PR #3879. Re-running copy, stage
 and commit in a container worktree succeeded, so the host-side failure reason is known only from
 the editor log line `approval recovery failed - ...`, which nothing but that log carries.
+
+**Second occurrence (2026-12-01, #3880).** The founder re-approved SPEC-026 and SPEC-023 on
+`main` about 3 seconds apart. SPEC-026 was pushed and opened as #4223. SPEC-023 was committed on
+its own local branch (`664303dd`) but no push was recorded and no pull request followed, until
+the bot pushed that same commit unchanged and opened #4224; neither a hook nor GitHub refused
+that push. The two runs overlapped in time, which makes overlap a candidate cause, not a proven
+one: a network error, a credential error or a timeout would also fit. The cause is not known.
 
 ## Root-cause analysis (from the code, read at base `87f4c2d4`)
 
@@ -64,8 +71,13 @@ Claims below cite code. What is NOT knowable from code is stated as such.
    locks on the host's temp dir (`os.tmpdir()`), antivirus/file watchers, and
    `GIT_LITERAL_PATHSPECS`/env inheritance from the editor process. The result carries only the
    last stderr; it does not record WHICH step failed. The exact reason for this incident is
-   therefore unproven until the founder's log line is read (see Decisions needed D-1). The spec
-   does not guess it; it makes the next occurrence self-describing.
+   therefore unproven, and the log line cannot be recovered (the console was cleared). The
+   spec does not guess it; it makes the next occurrence self-describing (founder's answer to
+   D-1: ship FR-1 to FR-7 now).
+4. **Push failure drops the branch and sha (cited, 2026-12-01).** In `approval-recover.ts` the
+   `catch` around the push returns only `outcome` and `error`, although the commit exists by
+   then. The fallback warning in `commit-on-approve.ts` then says "Approval written but NOT
+   committed", which is false when the commit exists on a surviving branch.
 
 ## Functional requirements
 
@@ -78,7 +90,9 @@ Claims below cite code. What is NOT knowable from code is stated as such.
 - **FR-2 (never destroy an unpushed approval commit).** If the failure happened after the commit
   succeeded (push failed, offline), the branch holds the only committed copy of the approval. It
   is NOT deleted; it is kept and named in the failure record and the toast as the recoverable
-  artifact. Only branches with no commit beyond `origin/<base>` are deleted. Deletion uses
+  artifact. The result carries that branch name and the commit sha for BOTH the `failed` and the
+  `offline` outcome, and the warning says the approval IS committed on that branch but not
+  pushed, never "NOT committed". Only branches with no commit beyond `origin/<base>` are deleted. Deletion uses
   `git branch -d`-equivalent safety (refuse if the tip differs from the recorded base SHA),
   never `-D` on a branch carrying a commit.
 - **FR-3 (failure record).** On any non-`recovered`, non-`nothing-to-commit` outcome that
@@ -86,10 +100,11 @@ Claims below cite code. What is NOT knowable from code is stated as such.
   fixed, git-ignored location under `.minspec/` (opt-in marker, invariant 3), containing at
   least: ISO timestamp, approved paths, outcome, the failing step name (`fetch`, `worktree-add`,
   `copy`, `stage`, `commit`, `push`, `cleanup`), the git/hook stderr, the branch name and whether
-  it was deleted or kept, and the base SHA. The record is machine-readable (JSON). Writing the
+  it was deleted or kept, the commit sha when a commit exists, and the base SHA. The record is machine-readable (JSON). Writing the
   record must not throw; if it cannot be written, the failure toast says so (FR-4).
 - **FR-4 (visible to the founder).** On such failure the founder sees a toast that names the
-  failing step and the first line of stderr, and states where the record is. The generic
+  failing step and the first line of stderr, and states where the record is. When a commit
+  survived, the toast names its branch and says it is committed but not pushed. The generic
   "commit them on a branch" text stays as the closing advice. The toast is non-modal (project
   HITL rule: never steal focus).
 - **FR-5 (queue-detectable).** The failure record is discoverable by a deterministic probe so
@@ -98,7 +113,8 @@ Claims below cite code. What is NOT knowable from code is stated as such.
   The record is cleared when the same paths later land (an approval PR merges or the working
   tree matches origin/main).
 - **FR-6 (failing step recorded in the result).** `RecoverResult` gains a `step` field naming
-  where it failed, so FR-3/FR-4 do not parse stderr. Existing `outcome` values and the
+  where it failed, so FR-3/FR-4 do not parse stderr. It also gains the surviving `branch` and
+  commit `sha`, populated whenever a commit exists, including on `failed` and `offline`. Existing `outcome` values and the
   never-throws contract are unchanged.
 - **FR-7 (stale leftovers).** Before creating a new recovery branch, recovery deletes any prior
   local `approvals/*` branch of its own naming scheme that has no commit beyond its
@@ -111,8 +127,10 @@ Claims below cite code. What is NOT knowable from code is stated as such.
   recorded a `branch -d`-style delete of the created branch, the worktree was removed, and the
   result is `failed` with the right `step`. (Distinguishing test for the incident: before this
   spec the branch delete never occurs.)
-- **AC-2.** Stub fails at `push` after a successful commit: the branch is NOT deleted, the
-  record names it as kept, and the toast names it.
+- **AC-2.** Stub fails at `push` after a successful commit, once as `failed` and once as
+  `offline`: the branch is NOT deleted, the result carries the branch and the commit sha, the
+  record names it as kept, and the warning says the approval is committed on that branch but
+  not pushed.
 - **AC-3.** A real-git test (temp repo with a bare origin) where `commit` is made to fail via a
   rejecting hook: no `approvals/*` branch remains and the failure record exists with the hook
   stderr.
@@ -120,6 +138,9 @@ Claims below cite code. What is NOT knowable from code is stated as such.
   written; the approval files in the primary are untouched.
 - **AC-5.** Retry after a failure leaves no more than the one new branch (FR-7).
 - **AC-6.** A recovery that succeeds writes no failure record and deletes nothing.
+- **AC-7.** A real-git test (temp repo with a bare origin) runs two overlapping recoveries in
+  one repository. Each either recovers or reports a failure that names its surviving branch,
+  and neither damages the other's branch or commit.
 
 ## Invariants (must not break)
 
@@ -136,7 +157,9 @@ Claims below cite code. What is NOT knowable from code is stated as such.
 
 ## Out of scope
 
-- Making the push/commit itself succeed on the founder's host: depends on D-1.
+- Fixing the host-side trigger of the 2026-11-19 and 2026-12-01 failures: the cause is still
+  unknown (D-1 is answered; FR-1 to FR-7 ship without it). If AC-7 reproduces it, the trigger
+  gets its own fix.
 - #1022 (approve commits but never pushes), #2974 (primary dirty after approval on protected
   main) and #3515 (acceptance stops at an open PR) are separate defects; this spec only covers
   recovery's failure path.
@@ -151,6 +174,12 @@ Claims below cite code. What is NOT knowable from code is stated as such.
   human step, and the generic fixes ship without addressing the host cause. (b) ship FR-1..FR-7
   only and let the next occurrence self-report via FR-3; cost: the founder hits the failure at
   least once more.
+
+  **Recorded selection: option (b), ship FR-1..FR-7 now.** Chosen by the founder, not an agent
+  pick, in queue item cq383, answered 2026-11-28 (UTC, from the item's answer record). His pick,
+  verbatim: "Ship FR-1..FR-7 now; paste the warning's reason into issue 3880 if a commit fails
+  again (rec)" (recorded note: "Ship now (Recommended)"). The spec's own (rec) was (a); he did
+  not take it, because the log line cannot be recovered (his reload cleared the console).
 - **D-2: Where does the failure record live?** (a) **(rec)** a git-ignored file under
   `.minspec/` (for example `.minspec/recovery-failures.json`), simple and offline; cost: it is
   per-checkout, so the container cannot see the founder host's primary unless it is mounted.
