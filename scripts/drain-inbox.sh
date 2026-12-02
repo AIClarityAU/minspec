@@ -265,10 +265,13 @@ LOG="${MINSPEC_DRAIN_LOG:-/tmp/minspec-drain-inbox.log}"
 # live tree instead of getting the "self-refresh disabled" behaviour its warning
 # text claimed.
 DRAIN_RUN_DIR="${MINSPEC_DRAIN_RUN_DIR-/tmp/minspec-drain-run}"
-# The shared checkout the drain runs from — the root whose .minspec/sessions/ the
-# presence gate reads. Env-overridable so the FR-14 parity harness (and unit tests)
+# The repository's PRIMARY checkout (its main worktree) - NOT the checkout this script
+# runs from, which is a linked worktree when a session starts the drain (#4221). When
+# git cannot say, it is PRIMARY_ROOT_UNKNOWN, never this checkout. Env-overridable so the FR-14 parity harness (and unit tests)
 # can point it at a hermetic fixture without a full git clone.
-PRIMARY_ROOT="${MINSPEC_DRAIN_PRIMARY_ROOT:-$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null || (cd "${SCRIPT_DIR}/.." && pwd))}"
+# shellcheck source=scripts/lib/primary-root.sh
+source "${SCRIPT_DIR}/lib/primary-root.sh"
+PRIMARY_ROOT="${MINSPEC_DRAIN_PRIMARY_ROOT:-$(resolve_primary_root "$SCRIPT_DIR" || printf '%s' "$PRIMARY_ROOT_UNKNOWN")}"
 
 # short_sha: 7-char display of a SHA, but a non-SHA sentinel (norun/noorigin) is
 # printed whole - truncating it to "noorigi" read as a mangled SHA (#2006).
@@ -788,6 +791,10 @@ sync_shared_checkouts() {
   db="$(git -C "$PRIMARY_ROOT" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##' || true)"  # swallow-ok: the next line defaults empty to main via ${db:-main}, so a failed lookup and an unset origin/HEAD land on the same correct default
   db="${db:-main}"                                   # origin/HEAD often unset locally → main
   origin_ref="origin/${db}"
+  if [[ "$PRIMARY_ROOT" == "$PRIMARY_ROOT_UNKNOWN" ]]; then
+    echo "[drain] WARNING: the primary checkout is unknown (git named no main worktree) - shared checkouts not synced (#4221)." >&2
+    return 0
+  fi
   # GIT_TERMINAL_PROMPT=0: this loop is disowned/background — a checkout without
   # cached credentials must fail fast, never block the cycle on a hidden prompt.
   GIT_TERMINAL_PROMPT=0 git -C "$PRIMARY_ROOT" fetch origin "$db" -q 2>/dev/null || true   # read-only; safe on occupied trees
@@ -1011,6 +1018,13 @@ RUN_DIR_RESTART=false
 ensure_fresh_run_dir() {
   [[ "${MINSPEC_DRAIN_SELF_REFRESH:-1}" == "0" ]] && return 0
   [[ -z "$DRAIN_RUN_DIR" ]] && { echo "[drain] WARNING: MINSPEC_DRAIN_RUN_DIR is empty — self-refresh disabled, running in place." >&2; return 0; }
+
+  # With no known primary the "outside the primary" guard below proves nothing, and the
+  # reset could land on the real primary (#4221).
+  if [[ "$PRIMARY_ROOT" == "$PRIMARY_ROOT_UNKNOWN" ]]; then
+    echo "[drain] WARNING: the primary checkout is unknown (git named no main worktree) - self-refresh disabled, running in place (#4221)." >&2
+    return 0
+  fi
 
   # SAFETY (rule #8): the run dir must resolve OUTSIDE the primary checkout — we
   # hard-reset and may remove it. CANONICALIZE both paths first (readlink -m resolves
