@@ -254,7 +254,8 @@ a reset, amend or rebase: the branch no longer carries them.
 
 ## Decisions needed (Clarify)
 
-Every decision below is **OPEN**. `(rec)` marks a recommendation, not a choice. The priority
+Every decision below has a recorded selection: answered, not ratified. An agent copied the
+`(rec)` option and no human chose it; approving this spec ratifies it. The priority
 rule is not one of the options.
 
 **D1 - What becomes of an orphaned unpushed agent commit?**
