@@ -343,6 +343,8 @@ Each option names the recommendation **(rec)** and what the recommendation costs
   WASM runtime in the bundle; more to maintain. A credible later step if adopters need
   non-TS languages.
 
+**Recorded selection:** option a - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 ### OQ-2 - Where does the link record live?
 
 - **a - Mirror the approvals layout:** `.minspec/traces/specs/<product>/SPEC-NNN-<slug>.json`,
@@ -360,6 +362,8 @@ Each option names the recommendation **(rec)** and what the recommendation costs
 - **d - Frontmatter of `requirements.md`.** Rejected: adding links after approval stales
   the approval (FR-2).
 
+**Recorded selection:** option a - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 ### OQ-3 - How hard does each verdict fail?
 
 - **a - Graded ratchet. (rec)** `broken`, orphan, line-number anchor, undeclared path and
@@ -374,6 +378,8 @@ Each option names the recommendation **(rec)** and what the recommendation costs
 - **c - All warnings.** Cost: a broken link - the false-built signal the issue exists for -
   never blocks, so the check is advisory like the AI panel it was meant to back up.
 
+**Recorded selection:** option a - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 ### OQ-4 - Who may refresh fingerprints (acknowledge drift)?
 
 - **a - Anyone, as a committed edit visible in the PR diff. (rec)** Links are first
@@ -386,6 +392,8 @@ Each option names the recommendation **(rec)** and what the recommendation costs
   is inconsistent unless the *initial* link is also human-attested, which puts a human
   sign-off on every link.
 
+**Recorded selection:** option a - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 ### OQ-5 - What does the fingerprint normalise away?
 
 - **a - Hash the token stream: strip whitespace and comments. (rec)** Reformatting and
@@ -397,6 +405,8 @@ Each option names the recommendation **(rec)** and what the recommendation costs
 - In either case the fingerprint covers only the symbol's own text; a change in a function
   it calls does not drift it. That is a stated limit, not a defect.
 
+**Recorded selection:** option a - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 ### OQ-6 - Do DR claims enter the first slice?
 
 - **a - Specs only first. (rec)** Specs already carry `FR-N` ids; DRs have no stable
@@ -404,6 +414,8 @@ Each option names the recommendation **(rec)** and what the recommendation costs
   ("extracted to packages/shared" in a DR) stay with the AI panel until a follow-on slice.
 - **b - DRs too, keyed by an ad-hoc claim id.** Cost: invents a second id grammar ahead of
   DR-053 v2, which would then need migrating.
+
+**Recorded selection:** option a - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ### OQ-7 - Should `deriveStatus` consume the trace verdict?
 
@@ -415,6 +427,8 @@ Each option names the recommendation **(rec)** and what the recommendation costs
 - **b - Floor a `done` spec with a non-`linked`, non-exempt FR to `implementing`.** Cost:
   touches the authoritative status derivation and every surface that renders it; a false
   `broken` from the extractor would then visibly demote a correct spec.
+
+**Recorded selection:** option a - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Decision records
 
