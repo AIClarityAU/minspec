@@ -175,8 +175,11 @@ Rules for every task:
   pushWorkBranchCommand(folderArg, { selfSessionId: presence.sessionId }))`),
   `packages/minspec/README.md` (the network-actions row naming `gh auth status`,
   `git fetch`, `git push`, `gh pr create`; the shortcut row `Ctrl+K Ctrl+W` (`Cmd+K Cmd+W`
-  on macOS); the commands row). Keybinding choice and the shadowed default: design.md
-  *Keybinding*; state both in the pull request body.
+  on macOS); the commands row). The chord is `Ctrl+K Ctrl+W` (`Cmd+K Cmd+W`), the
+  fallback approved FR-1 prescribes because `Ctrl+K Ctrl+B` is VS Code's Set Selection
+  Anchor; it shadows the default Close All Editors, which stays reachable from the Command
+  Palette. design.md *Keybinding* is the source of truth for both; the pull request body
+  only mirrors it.
   *Done when:* 6.1 is green, `readme-manifest-parity.test.ts`,
   `command-reference-gate.test.ts` and `manifest-no-internal-ids.test.ts` are green, and
   `npm run package` in `packages/minspec` builds the .vsix.

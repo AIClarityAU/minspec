@@ -55,8 +55,8 @@ against VS Code's own sources:
 
 An extension's contributed keybinding outranks a built-in one on the same chord, so the
 chosen chord shadows Close All Editors, which remains reachable from the Command Palette.
-The shadow is a known cost of the approved fallback, stated here and in the pull request
-body so the implementer and reviewer see it. The chord is one `package.json` entry, so a
+The shadow is a known cost of the approved fallback, stated here, which is the source of
+truth; the pull request body only mirrors it. The chord is one `package.json` entry, so a
 later change to a different chord costs one line, but that is a change to approved FR-1
 and belongs in a requirements amendment, not in this plan.
 
