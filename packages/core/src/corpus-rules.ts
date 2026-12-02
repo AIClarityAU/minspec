@@ -29,13 +29,35 @@ import { walkOptionalRoot } from '../../../scripts/lib/corpus-walk';
 import { drsMissingPlainTerms } from '../../../scripts/lib/dr-required-sections';
 import { checkDeclaredDrIds } from '../../../scripts/lib/dr-id-collision';
 import { checkDeclaredSpecIds } from '../../../scripts/lib/spec-id-collision';
-import { parseFrontmatter, domainDocFailures, specIdFailure } from '../../../scripts/lib/domain-doc-rules';
+import { parseFrontmatter, domainDocFailures, specIdFailure, drIdFailure } from '../../../scripts/lib/domain-doc-rules';
 
 export interface CorpusFinding {
   file: string;
   rule: string;
   severity: 'error' | 'warning';
   message: string;
+}
+
+/**
+ * Strict UTF-8 read, as `validate.py` does (`open(..., encoding="utf-8-sig")`): invalid bytes throw
+ * instead of becoming U+FFFD, and one leading BOM is dropped. Node's `readFileSync(f, 'utf-8')`
+ * never throws, which let a file Python fails as `unreadable` pass the core.
+ */
+export function readStrict(file: string): string {
+  return new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(file));
+}
+
+/**
+ * The read every OTHER rule uses: a file that is not valid UTF-8 is already an error finding from
+ * the `corpus.unreadable` pass, so the rest of the corpus must not stop being checked because of
+ * it (a batch rule that read it strictly would throw and lose every sibling's verdict).
+ */
+function readTolerant(file: string): string {
+  try {
+    return readStrict(file);
+  } catch {
+    return fs.readFileSync(file, 'utf-8');
+  }
 }
 
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -92,7 +114,20 @@ export function runCorpusRules(root: string): CorpusFinding[] {
   }
   const specsDir = path.join(root, 'specs');
   const decisionsDir = path.join(root, config.decisionsDir);
-  const read = (f: string): string => fs.readFileSync(f, 'utf-8');
+  const read = readTolerant;
+
+  // validate.py's per-file `unreadable (...)` FAIL: every spec, decision record (bar INDEX/README)
+  // and domain doc must decode as UTF-8. Always an error, whichever rule would have read it.
+  for (const dir of [specsDir, decisionsDir, path.join(root, 'docs', 'domain')]) {
+    const exempt = dir === decisionsDir ? ['INDEX.md', 'README.md'] : [];
+    s.each('corpus.unreadable', s.list('corpus.unreadable', dir, true, (f) => !exempt.includes(path.basename(f))), true, (file) => {
+      try {
+        readStrict(file);
+      } catch (err) {
+        s.add('corpus.unreadable', file, 'error', `unreadable (${msg(err)})`);
+      }
+    });
+  }
 
   // Rule 1+3+4: docs/domain/*.md (FATAL).
   s.each('corpus.domain-doc', s.list('corpus.domain-doc', path.join(root, 'docs', 'domain'), true), true, (file) => {
@@ -135,6 +170,12 @@ export function runCorpusRules(root: string): CorpusFinding[] {
   try {
     const drFiles = walkOptionalRoot(decisionsDir, '.md').map((f) => ({ file: s.rel(f), content: read(f) }));
     for (const d of checkDeclaredDrIds(drFiles)) s.add('corpus.dr-id', path.join(root, d.files[0]), 'error', `DR id ${d.kind} - ${d.message}`);
+    // The Python validator's half: every decision record (not the register's INDEX/README) must carry a well-formed `id:`.
+    for (const d of drFiles) {
+      if (/(^|\/)(INDEX|README)\.md$/.test(d.file)) continue;
+      const m = drIdFailure(d.content);
+      if (m) s.add('corpus.dr-id', path.join(root, d.file), 'error', `${d.file}: ${m}`);
+    }
   } catch (err) {
     s.unrunnable('corpus.dr-id', 'the DR id uniqueness check could not run', err, true, decisionsDir);
   }
@@ -314,7 +355,7 @@ export function runCorpusRules(root: string): CorpusFinding[] {
 /** Rule 9: the registry the dangling-reference checker resolves against, then the scan. */
 function referenceRule(s: Sink, specsDir: string, decisionsDir: string): void {
   const root = s.root;
-  const read = (f: string): string => fs.readFileSync(f, 'utf-8');
+  const read = readTolerant;
   const registry: ReferenceRegistry = { specs: new Set(), decisions: new Set(), epics: new Set(), fileExists: () => false };
   try {
     for (const file of walkOptionalRoot(specsDir, '.md')) {
