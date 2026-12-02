@@ -240,6 +240,7 @@ Each is a test on a real temporary git repository with a bare `origin`, no netwo
    - (c) Non-modal warning only, approve proceeds. Cost: repeats the incident with a toast.
    `conflict` is refused with no override under every option.
    Recorded selection: none yet; the human chooses.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 2. **When should freshness be read: last-known refs only, or a fetch first?**
    - (a) **(rec)** Last-known refs only, plus the consented **Fetch and re-check** button
      (FR9). This is what DR-051 section 4(c) (accepted) says. Cost: a checkout whose refs
@@ -251,6 +252,7 @@ Each is a test on a real temporary git repository with a bare `origin`, no netwo
      the wording of DR-051 section 4(c), which would need an amendment; adds network
      latency to every approval; offline turns every check into `unknown`.
    Recorded selection: none yet; the human chooses.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 3. **What does "sync" mean in the editor?**
    - (a) **(rec)** MinSpec does not move HEAD. Offer **Show upstream changes** and open the
      editor's Source Control view so the user pulls with their own git. Keeps DR-065
@@ -265,12 +267,14 @@ Each is a test on a real temporary git repository with a bare `origin`, no netwo
      tree it produces a merge commit or conflicts in the user's checkout, outside MinSpec's
      guards.
    Recorded selection: none yet; the human chooses.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 4. **Should `unknown` because O has never been fetched, or was last updated long ago, be
    reported louder?** (a) **(rec)** No: one clause in the success message (FR7), and the age
    of O shown whenever the guard fires. Cost: an old O reads as a normal approval message.
    (b) Warn when O is older than a set age (for example 7 days). Cost: an offline user is
    warned on every approval, which trains them to ignore it.
    Recorded selection: none yet; the human chooses.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Follow-ups (tracked)
 
