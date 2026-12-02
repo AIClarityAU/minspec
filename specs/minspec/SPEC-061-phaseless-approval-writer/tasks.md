@@ -33,7 +33,7 @@ then the whole suite, `npm run lint`, `npm run typecheck` and `npm run validate`
 
 ## 0 - Already built (recorded, not to be redone)
 
-- [x] **0.1** FR-1 to FR-5, DQ-2, DQ-3 - merged in #1651.
+- [x] **0.1** FR-1 to FR-5, DQ-2 - merged in #1651. (DQ-3 is only partly built: its stale-comment sweep is still open, see the task in section 3.)
 - [x] **0.2** FR-6, AC-8, DQ-1 and its sub-choice (required option, runtime guard) - merged
   in #1659.
 
