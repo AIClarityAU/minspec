@@ -6,8 +6,8 @@ tier: T3
 product: minspec
 epic: EPIC-009  # Team Readiness
 aspects: [ux, webview, provenance, review-lane, preference, tier-0, offline, no-silent-gate]
-depends_on: [DR-057, SPEC-014, SPEC-018]  # DR-057 s4 owns the decision; SPEC-014/018 own the review webview / custom editor that hosts the banner
-relates_to: [DR-051, DR-047, DR-033, DR-004, SPEC-022, "#712", "#735", "#736"]
+depends_on: [DR-057, SPEC-014, SPEC-018]  # DR-057 s4 owns the decision; the hosting webview is open, see D-5
+relates_to: [DR-051, DR-047, DR-033, DR-004, DR-078, SPEC-022, "#712", "#735", "#736"]
 phases:
   specify: done
   clarify: pending
@@ -32,6 +32,25 @@ through review?". Saying yes is a one-way door: the banner disappears and plans 
 on go through the worktree-and-pull-request lane. There is no way, in this feature, to
 send a generated doc the other way. `tasks.md` is always reviewed and never offered.
 
+## What exists today (checked against the code)
+
+- **No webview shows `design.md`.** The one webview panel is `SpecPanel`
+  (`packages/minspec/src/views/spec-panel.ts:36`), a phase stepper whose only inbound message
+  is `toggleTask` (`spec-panel.ts:158`). "View Design" opens the file in the ordinary text
+  editor (`commands/view-phase-file.ts:38`). `packages/minspec/package.json` contributes no
+  `customEditors`. See D-5.
+- **Nothing reads a lane preference.** `designMdLane` appears in no `.ts`, `.json` or `.sh`
+  file. A search of `scripts/` and `.claude/` for `minspec/queue`, `roles/tasks.md` and
+  `role:tasks` found no consumer of the phase-advance queue. Until one exists, choosing
+  `generated` changes no routing. See D-6.
+- **The shared config loader fails open for this key.** `loadConfig` returns all defaults on
+  invalid JSON (`lib/config.ts`, the `catch` in `loadConfig`), and its merge drops `null`
+  values. Reused here, a damaged file would read as `authored`, against FR-8.
+- **DR-057 carries two corrections (2026-08-05).** A generated doc's pull request is held for
+  a human merge, not auto-merged; and in this repo every change already reaches `main`
+  through a pull request. So "route plans through review" costs a human merge per plan, and
+  "main-direct" does not describe this repo's landing path.
+
 ## Scope sentence
 
 Add (a) a per-repo `designMdLane` preference with exactly two values, `authored` (default)
@@ -50,7 +69,10 @@ configurability.
 - **FR-2 Banner shown.** The spec webview shows the demotion banner on a spec's `design.md`
   view iff the effective lane is `authored` and the repo is MinSpec-opted-in (`.minspec/`
   exists). It states what changes ("future plans for this repo go through a pull request
-  and AI review") and offers two actions: **Route plans through review** and **Not now**.
+  and AI review, and you merge that pull request yourself"), says that the choice is
+  recorded in a file that must be committed (FR-12), and offers two actions: **Route plans
+  through review** and **Not now**. It must not claim routing that no shipped consumer
+  performs (D-6). Which panel view carries it depends on D-5.
 - **FR-3 Demote.** **Route plans through review** writes `designMdLane: generated`, then the
   banner is not rendered again for any spec in this repo, including after reload.
 - **FR-4 Not now.** **Not now** dismisses the banner for the current session only; it
@@ -69,13 +91,26 @@ configurability.
   authored. A stored value naming it is ignored.
 - **FR-8 Fail toward review.** If the preference is present but unreadable or invalid (malformed
   JSON, wrong type, or an unrecognised value such as `authored ` or `generatd`), the effective lane is `generated` and the webview says so visibly
-  (no silent downgrade, invariant 2). Only a cleanly absent key means `authored`.
+  (no silent downgrade, invariant 2). Only a cleanly absent key means `authored`; an
+  explicit `null` is a present, invalid value. A missing config file is a cleanly absent
+  key; a file that exists but cannot be read or parsed is not. The reader for this key must
+  therefore not take its answer from `loadConfig`'s merged result.
 - **FR-9 Offline and local.** Reading and writing the preference make no network call
   (invariant 1) and the banner works with no GitHub credential.
 - **FR-10 Blast radius.** The feature does nothing in a repo without `.minspec/`
   (invariant 3): no banner, no preference write, predicate returns the shipped defaults.
 - **FR-11 Takes effect on next generation.** Demoting does not rewrite or move any
   existing `design.md`; it affects only `design.md` generation requested afterwards.
+- **FR-12 The choice is visibly pending until committed.** Under D-1's recommendation the
+  click leaves an uncommitted edit. A worktree or dispatch session built from a commit
+  without it still reads `authored`. The panel says the choice is not yet committed, and
+  does not present the repo as switched until it is. The feature does not commit or push on
+  its own.
+- **FR-13 The write is non-destructive and fails visibly.** Writing the preference keeps
+  every other key's value. If the existing file cannot be parsed, or the write fails, nothing
+  is overwritten, an error is shown and the banner does not report success. (The existing
+  `setCoverageMinimum` writer replaces an unparseable file with `{}` first; do not copy
+  that.)
 
 ## Acceptance criteria
 
@@ -84,10 +119,11 @@ configurability.
   for every spec; still gone after reload. (FR-3)
 - **AC-3** Click **Not now**: no file changed; banner returns in a new session. (FR-4)
 - **AC-4** Property test: for every starting preference value and every sequence of banner
-  actions, the effective lane never moves `generated` -> `authored`. (FR-5)
+  actions, the shipped code never moves the effective lane `generated` -> `authored`.
+  Hand edits and checking out a commit without the key are outside this property. (FR-5)
 - **AC-5** Predicate table test: (`tasks.md`, any value) -> generated; (`design.md`,
   `authored`/absent) -> authored; (`design.md`, `generated`) -> generated;
-  (`design.md`, malformed/unreadable/unrecognised, e.g. `generatd`) -> generated;
+  (`design.md`, malformed/unreadable/unrecognised, e.g. `generatd` or `null`) -> generated;
   (`requirements.md`, any) -> authored. (FR-6, FR-7, FR-8)
 - **AC-6** Malformed preference file or unrecognised value: effective lane `generated`, visible notice shown,
   banner not offered. (FR-8)
@@ -95,6 +131,11 @@ configurability.
 - **AC-8** Existing `design.md` bytes unchanged after demotion. (FR-11)
 - **AC-9** The banner's write path is exercised in a test that fails if it can write
   `authored` (mutation: flip the constant, test goes red). (FR-5)
+- **AC-10** After the click and before a commit, the panel states the choice is uncommitted;
+  after the commit, it no longer does. (FR-12)
+- **AC-11** Click with an unparseable config file or a failing write: file bytes unchanged,
+  error shown, no success state. With a valid file, all other keys keep their values.
+  (FR-13)
 
 ## Invariants this must not break
 
@@ -113,7 +154,12 @@ configurability.
     session sees the same lane, matching "per-repo, set by the dev", and the change shows
     up in review. Cost: it is a repo-visible edit that needs a commit, and one dev's click
     changes the lane for the whole team (fine in solo mode, DR-076; revisit under a future
-    team mode).
+    team mode). It also is not in effect until committed (FR-12).
+  - `.minspec/preferences.json` (gitignored). This is where DR-078 section 1 puts a
+    developer's own standing consent, and a banner click writing it would match that. Cost:
+    it is per developer and per clone, so fresh worktrees, dispatch sessions and CI do not
+    see it and read `authored`, the unsafe direction. The recommendation treats the lane as
+    shared repo policy, not personal consent; please confirm that reading of DR-078.
   - VS Code workspace setting (`.vscode/settings.json`). Familiar UI, but agents and the
     dispatch scripts do not read it, so the review-lane router (#735) could not honour it.
   - `workspaceState` (local, uncommitted). No file churn, but per-machine, invisible to
@@ -130,7 +176,35 @@ configurability.
   revert. Rejected here because it is exactly the lane-selector DR-057 refuses; listed so a
   human can overrule knowingly.
 
+- **D-5 Which webview carries the banner.** The issue says "the spec webview", and no view
+  of `design.md` exists in one.
+  - **(rec) The existing `SpecPanel`, on any spec it shows**, because the preference is
+    per repo, not per document. Cost: the banner does not appear where `design.md` is read
+    today (the text editor), so a dev may never see it.
+  - `SpecPanel` only for specs that already have a `design.md`. More relevant; cost: a repo
+    cannot choose before its first plan is written.
+  - Wait for the custom editor (SPEC-018). The banner would sit on the document itself; cost:
+    the feature is blocked on an unbuilt surface.
+  Under the recommendation, FR-2 and AC-1 read "any spec shown in the panel".
+- **D-6 When the banner ships, given nothing honours the choice yet.**
+  - **(rec) Ship it only with, or after, a consumer that reads the predicate (#735).** Cost:
+    this issue waits on that one.
+  - Ship now, with wording that says the choice is recorded and takes effect once routing
+    exists. Cost: a control that visibly does nothing for an unknown period.
+  Also confirm what "future `design.md`" covers: only drain or agent generation **(rec)**, or
+  also an interactive `/plan` run. Cost of the recommendation: a plan written by `/plan` in
+  your own session is not rerouted. The role found for doc generation
+  (`scripts/roles/tasks.md`) produces `tasks.md` only.
+- **D-7 `plan.md` in spec-kit layouts.** "View Design" treats `plan.md` as the design
+  document, but DR-057 keys on the name `design.md`. **(rec) Cover both names under the one
+  preference** - cost: widens DR-057's filename rule, and FR-6 and AC-5 gain a `plan.md`
+  row. Alternative: `design.md` only - cost: in a spec-kit repo the banner promises review
+  for plans that are never routed, so it would have to be hidden there.
+
 ## Out of scope / follow-ups
 
 Review-lane routing and PR terminal (#735); queue (#731); generation role (#732).
-No new follow-ups: none arose that are not already tracked in DR-057's Follow-ups section.
+Design generation and lane routing have no owner in this spec. Whether #735 (written around
+the generated-doc pull request terminal) covers reading `designMdLane` for `design.md` is
+unverified; the publishing step should confirm it on that issue, or file one, once D-6 is
+answered.
