@@ -325,7 +325,18 @@ describe('validate finds everything the Python validator finds (FR-3, AC "Same v
     'specs/SPEC-950-missing-id/requirements.md': '---\nstatus: specifying\n---\n\n# No id\n',
     'specs/SPEC-951-bad-id/requirements.md': '---\nid: BAD\nstatus: specifying\n---\n\n# Bad id\n',
     'specs/SPEC-952-ownership/requirements.md': OWNERSHIP_SPEC('SPEC-952'),
-    'specs/SPEC-953-unreadable/requirements.md': Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('# x\n')]),
+    // Valid apart from ONE invalid UTF-8 byte (a stray Latin-1 e-acute): id, status, sections all
+    // present, so only an "unreadable" finding can satisfy the check below.
+    'specs/SPEC-953-unreadable/requirements.md': Buffer.concat([
+      Buffer.from('---\nid: SPEC-953\nstatus: specifying\n---\n\n# Unreadable\n\ncaf'),
+      Buffer.from([0xe9]),
+      Buffer.from('\n'),
+    ]),
+    'docs/decisions/DR-953.md': Buffer.concat([
+      Buffer.from('---\nid: DR-953\nstatus: proposed\n---\n\n# Unreadable\n\n## In plain terms\n\ncaf'),
+      Buffer.from([0xe9]),
+      Buffer.from('\n'),
+    ]),
     'docs/decisions/DR-950.md': '---\nstatus: proposed\n---\n\n# No id\n\n## In plain terms\n\nx\n',
     'docs/decisions/DR-951.md': '---\nid: nope\nstatus: proposed\n---\n\n# Bad\n\n## In plain terms\n\nx\n',
     'docs/decisions/DR-952.md': '---\nid: DR-952\nstatus: proposed\n---\n\n# No plain terms\n',
@@ -354,7 +365,7 @@ describe('validate finds everything the Python validator finds (FR-3, AC "Same v
       .split('\n')
       .map((line) => /^(FAIL|WARN) (\S+): /.exec(line))
       .filter((m): m is RegExpExecArray => m !== null)
-      .map((m) => ({ level: m[1], file: m[2], line: m[0] }));
+      .map((m) => ({ level: m[1], file: m[2], line: m.input }));
   };
 
   for (const [mode, config, level] of [
@@ -372,6 +383,12 @@ describe('validate finds everything the Python validator finds (FR-3, AC "Same v
       const coreFiles = new Set((core.json.findings as any[]).map((f) => f.file));
       for (const p of py) {
         expect(coreFiles.has(p.file), `${p.line} has no core finding on ${p.file}; core files: ${[...coreFiles].join(', ')}`).toBe(true);
+      }
+      // Python's `unreadable` FAILs must be the core's `corpus.unreadable` errors, not any other finding.
+      for (const rel of ['specs/SPEC-953-unreadable/requirements.md', 'docs/decisions/DR-953.md']) {
+        expect(py.find((p) => p.file === rel)!.line, `python line for ${rel}`).toMatch(/unreadable/);
+        const hit = (core.json.findings as any[]).find((f) => f.file === rel && f.rule === 'corpus.unreadable');
+        expect(hit?.severity, `core corpus.unreadable on ${rel}`).toBe('error');
       }
       expect(core.json.outcome).toBe('fail');
     }, 60_000);

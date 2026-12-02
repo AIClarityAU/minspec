@@ -44,7 +44,7 @@ export function specIdFailure(content: string): string | null {
  * (SPEC-136 FR-3). Quotes and a trailing comment are tolerated the way `validate.py` does.
  */
 export function drIdFailure(content: string): string | null {
-  const raw = parseFrontmatter(content)['id'];
+  const raw = parseFrontmatter(content.replace(/^\uFEFF/, ''))['id'];
   let id = (raw ?? '').split('#', 1)[0].trim();
   if (id.length >= 2 && id[0] === id[id.length - 1] && (id[0] === '"' || id[0] === "'")) id = id.slice(1, -1);
   if (!id) return 'missing `id: DR-NNN` frontmatter';
