@@ -23,6 +23,10 @@ import {
   withRepositoryReviewer,
   type ReviewEvidence,
 } from '../../../scripts/lib/delegated-approval';
+import { useHostileAmbientDrainKnobs } from './helpers/drain-env';
+
+// Module scope: every drain test file runs with the leak primed (#2574).
+useHostileAmbientDrainKnobs();
 
 const ROOT = path.resolve(__dirname, '../../..');
 const BUILDER = 'minspec-sdd[bot]';
