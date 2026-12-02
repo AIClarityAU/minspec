@@ -3,7 +3,8 @@
 ## Core tenets
 
 Ranked. Every rule below must trace to one of them. (DR-106. In force from the founder's
-merge of the pull request that added this section; the record's acceptance is separate.)
+merge of the pull request that added this section; the founder accepted the record
+itself separately, on 2026-11-28.)
 
 1. **Make the founder's job smaller - minimise human involvement.** Founder attention is
    the scarcest resource. A human gate must name the error it catches that no machine
