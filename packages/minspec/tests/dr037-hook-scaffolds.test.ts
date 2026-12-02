@@ -592,6 +592,34 @@ describe('python validate.py mirrors the Node validator core checks (#246)', () 
     expect(py.stderr).toContain('specs/spec-x/spec.md');
   });
 
+  it.skipIf(!hasPy)('a spec with a leading UTF-8 BOM passes (full scan) (#2477)', () => {
+    writeSpec('specs/spec-001/spec.md', '\uFEFF---\nid: SPEC-001\nstatus: specifying\n---\n# ok\n');
+    expect(runValidatePy().code).toBe(0);
+  });
+
+  it.skipIf(!hasPy)('a staged spec with a leading UTF-8 BOM passes (--pre-commit) (#2477)', () => {
+    writeSpec('specs/spec-001/spec.md', '\uFEFF---\nid: SPEC-001\nstatus: specifying\n---\n# ok\n');
+    const git = (...args: string[]) =>
+      execFileSync('git', args, { cwd: tmpDir, stdio: 'pipe', encoding: 'utf-8' });
+    git('init', '-q');
+    git('add', 'specs/spec-001/spec.md');
+    let code = 0;
+    let stderr = '';
+    try {
+      execFileSync('python3', [path.join(tmpDir, VALIDATE_PY), '--pre-commit'], {
+        cwd: tmpDir,
+        encoding: 'utf-8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (e: unknown) {
+      const err = e as { status?: number; stderr?: string };
+      code = err.status ?? 1;
+      stderr = err.stderr ?? '';
+    }
+    expect(stderr).toBe('');
+    expect(code).toBe(0);
+  });
+
   it.skipIf(!hasPy)('python parses an inline comment on id (id: SPEC-001 # note)', () => {
     writeSpec('specs/spec-001/spec.md', '---\nid: SPEC-001  # primary\n---\n# ok\n');
 
@@ -774,6 +802,25 @@ describe('pre-commit committed-symlink gate (#922) — executed behavior', { tim
     stageLink('a/link', '../real.txt');
     const r = runHook();
     expect(r.stderr).not.toContain('refusing staged symlink');
+  });
+
+  it('refuses a symlink carried in by a rename (R status, destination path)', () => {
+    fs.writeFileSync(path.join(repo, 'real.txt'), 'x\n');
+    stageLink('link', 'real.txt');
+    git('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '--no-verify', '-m', 'seed');
+    fs.mkdirSync(path.join(repo, 'packages/a'), { recursive: true });
+    git('mv', 'link', 'packages/a/node_modules');
+    const r = runHook();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('packages/a/node_modules');
+  });
+
+  it('refuses a symlink at a non-ASCII path (git diff read with -z)', () => {
+    stageLink('café/link', '/home/dev/code/primary/thing');
+    const r = runHook();
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('café/link');
+    expect(r.stderr).toContain('absolute path');
   });
 
   it('SYMLINK_GATE_OFF=1 bypasses the gate', () => {

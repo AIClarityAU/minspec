@@ -7,6 +7,7 @@ product: minspec
 epic: EPIC-009  # Team Readiness — concurrent multi-session coordination
 depends_on: [SPEC-022]  # SPEC-022 FR-1 resolved the approvals race (per-spec sidecars); this spec adds presence + the concurrent-edit guard on top
 relates_to: [SPEC-015, DR-051]  # SPEC-015 status lanes own the status-bar surface this spec extends; DR-051 scopes worktree-steer to code (approvables edit on main)
+implements: [packages/minspec/src/lib/presence.ts, packages/minspec/src/lib/contention-advisory.ts, packages/minspec/src/commands/new-session-worktree.ts, packages/minspec/src/commands/show-sessions.ts, packages/minspec/tests/helpers/presence-fixtures.ts, packages/minspec/tests/presence.test.ts, packages/minspec/tests/presence-contention-parity.test.ts, packages/minspec/tests/prepare-commit-msg-hook.test.ts, packages/minspec/tests/pre-commit-cedit-gate.test.ts, packages/minspec/tests/pre-commit-approvable-main.test.ts, packages/minspec/tests/post-checkout-hook.test.ts, packages/minspec/tests/status-bar-presence.test.ts, packages/minspec/tests/show-sessions.test.ts, packages/minspec/tests/new-session-worktree.test.ts, packages/minspec/tests/claude-md-etiquette.test.ts, packages/minspec/tests/contention-advisory.test.ts, packages/minspec/tests/session-guard-acceptance.test.ts]
 phases:
   specify: done
   clarify: done   # 4 gating decisions resolved by Paul Harvey 2026-07-01 (see Resolved Decisions)
@@ -347,16 +348,26 @@ scope).
 
 1. **Arbitration.** Without a tie-break, two live sessions each staging the shared file
    each see the other as a live contender and BOTH are rejected — a deadlock. Rule: when
-   FR-12 would reject P, compare `startedAt` of self (from `.minspec/session.json`) with
-   the contending peer's. The **earlier-started session is the holder and is ALLOWED**;
+   FR-12 would reject P, compare the presence-record `startedAt` (FR-2) of self with
+   the contending peer's. **Both sides of the comparison come from presence records:**
+   self's key is the `startedAt` field of self's own record,
+   `.minspec/sessions/<MY_SESSION>.session.json`, where `MY_SESSION` is resolved per FR-11
+   (`.minspec/session.json` may supply only the session **id**, never the key). The
+   `startedAt` inside `.minspec/session.json` (`SessionState.startedAt`, the time the scope
+   was declared) is a different event from the presence `startedAt` (the time the session
+   activated), and `session.json` is one file per working tree, so two sessions in the
+   same tree would read the same value — it MUST NOT be used as an arbitration key
+   (amended 2026-10-29, #3332). The **earlier-started session is the holder and is ALLOWED**;
    only the **later-started session is rejected** and told to wait / pick another doc
    (FR-16) — not "open a worktree" (approvables edit on `main`, DR-051). **Total tie-break
    (closes INV-9):** `startedAt` is canonical fixed-width ISO-8601 UTC (ms precision, FR-2)
    so lexical order == chronological; on **equal** `startedAt` (same millisecond), the
    **lexicographically-lower `sessionId` holds** — a deterministic total order both engines
    compute identically, so exactly one session is ever the holder and two same-second
-   sessions can never both commit. (If self has no resolvable `startedAt`, treat self as
-   later → the conservative side blocks, never both.)
+   sessions can never both commit. (If `MY_SESSION` **is resolved** but self's presence
+   record is absent, unreadable, or missing the `startedAt` field, treat self as later →
+   the conservative side blocks, never both. An **unresolved** `MY_SESSION` is not covered
+   here: it is governed by item 2 and fails open to ALLOW, never self-block.)
 2. **Self-fallback.** If `MY_SESSION` is unresolved (trailer absent — bare-terminal human,
    or trailer hook bypassed), the backstop MUST NOT let a session's own presence record
    block its own commit. It additionally excludes any record whose `pid` is the committing
@@ -621,6 +632,11 @@ Ranked most-to-least expensive to change after shipping.
   won as the only structural fix; the liveness-gated backstop + trailer self-id + carve-out
   were grafted from the runners-up and the adversarial verdicts.
 - **Follow-up specs:** SPEC-027 (Tier-2 inter-session comms / auto-resolution).
+- **File ownership:** the frontmatter `implements:` list is planned ownership. It declares
+  the files this spec owns, whether or not they have been built. SPEC-038 (spec code
+  ownership) FR-3 requires a T3 or T4 spec past Clarify (`plan` in progress or later) to
+  declare ownership, written before the approval that covers it. SPEC-038 FR-4 allows paths
+  that do not exist yet, so a listed path is not a claim that the file exists.
 - **Files to modify (allowlist for implementation agents):**
   - `packages/minspec/src/lib/presence.ts` (new — manager, record, `contendingLiveSessions`)
   - `packages/minspec/src/lib/session.ts` (add `sessionId` to `SessionState`)
