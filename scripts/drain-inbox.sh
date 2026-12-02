@@ -771,6 +771,34 @@ checkout_occupied() {
   return 0                             # a live peer claims it ⇒ occupied
 }
 
+# report_parked_primary <root> <branch> <origin_ref> (#1901). G1/G4 refuse to move a
+# primary that is off the default branch — exactly the state that needs moving — so that
+# skip is made LOUD instead: one line per cycle on stderr (never deduplicated), naming the
+# repo, the branch, whether work is stranded on it, and the one command that returns it.
+# Report-only: the tree-level HEAD move stays a human act (DR-065).
+# Stranded asks one question: would merging HEAD into <origin_ref> change its tree?
+# `git merge-tree --write-tree` answers it in the object store alone (it may add
+# unreferenced objects there; it moves no ref, index or working tree):
+#   same tree → no; another tree → yes (a deletion, mode change or binary counts too);
+#   anything else → unknown: a conflict, unrelated histories, an unreadable HEAD or ref,
+#   a git too old for --write-tree (before 2.38), or an empty answer.
+# Not a two-dot diff: that counts lines <origin_ref> edited after the fork as this
+# branch's work. NEVER `git cherry`, which is blind to squash merges. Only committed work
+# is judged; uncommitted changes are not looked at, and the line says so.
+# Detached HEAD is reported as "(detached)", a HEAD git could not read as "(unknown)".
+report_parked_primary() {
+  local root="$1" branch="$2" origin_ref="$3" origin_tree merged_tree ahead stranded="unknown"
+  [[ "$branch" == "HEAD" ]] && branch="(detached)"
+  [[ -z "$branch" ]] && branch="(unknown)"
+  ahead="$(launcher_worktree_git "$PRIMARY_ROOT" "$root" rev-list --count "${origin_ref}..HEAD" 2>/dev/null)" || ahead="?"
+  if origin_tree="$(launcher_worktree_git "$PRIMARY_ROOT" "$root" rev-parse --verify -q "${origin_ref}^{tree}" 2>/dev/null)" \
+     && merged_tree="$(launcher_worktree_git "$PRIMARY_ROOT" "$root" merge-tree --write-tree --no-messages "$origin_ref" HEAD 2>/dev/null)" \
+     && [[ -n "$origin_tree" && -n "$merged_tree" ]]; then
+    if [[ "$merged_tree" == "$origin_tree" ]]; then stranded="no"; else stranded="yes"; fi
+  fi
+  echo "[drain] WARNING: PARKED PRIMARY $root is on '${branch}', not ${origin_ref#origin/} — the drain will not move it (G1). Stranded work: ${stranded} (${ahead} commit(s) ahead of ${origin_ref}; committed work only, judged by whether merging it would change ${origin_ref}, not git cherry). Return it with: git -C '$root' switch ${origin_ref#origin/}" >&2
+}
+
 # sync_shared_checkouts (#168 / DR-051 §4a; reconciles "keep checkouts current"
 # with rule #8 "never mutate a live session's tree"). For EACH checkout git tracks,
 # ff to origin/<default> ONLY when ALL hold; else fetch-only:
@@ -785,7 +813,7 @@ checkout_occupied() {
 # corruption (unrecoverable). Kill-switch MINSPEC_DRAIN_GATED_FF=0.
 sync_shared_checkouts() {
   [[ "${MINSPEC_DRAIN_GATED_FF:-1}" == "0" ]] && return 0
-  local db origin_ref root head_sha origin_sha base
+  local db origin_ref root head_sha origin_sha base cur_branch
   # `|| true` inside the substitution: under `set -euo pipefail` an unset origin/HEAD
   # makes symbolic-ref exit 128, which would otherwise abort the whole drain.
   db="$(git -C "$PRIMARY_ROOT" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##' || true)"  # swallow-ok: the next line defaults empty to main via ${db:-main}, so a failed lookup and an unset origin/HEAD land on the same correct default
@@ -801,6 +829,11 @@ sync_shared_checkouts() {
   origin_sha="$(git -C "$PRIMARY_ROOT" rev-parse "$origin_ref" 2>/dev/null)" || return 0
   [[ -n "$origin_sha" ]] || return 0
 
+  # The real primary is git's first worktree record, never PRIMARY_ROOT: that is only the
+  # checkout the script runs from, which is a linked worktree when a session starts the
+  # drain (#1901, Refs #4221). Empty on a git failure, so nothing is reported.
+  local real_primary
+  real_primary="$(git -C "$PRIMARY_ROOT" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')" || real_primary=""
   git -C "$PRIMARY_ROOT" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' \
   | while IFS= read -r root; do
       [[ -n "$root" && -d "$root" ]] || continue
@@ -812,7 +845,13 @@ sync_shared_checkouts() {
       # from THIS repository's record of the worktree and the hooks from this tree
       # (lib/agent-worktree.sh, #1203). A root with no such record is skipped.
       launcher_worktree_git_dir "$PRIMARY_ROOT" "$root" >/dev/null || continue
-      [[ "$(launcher_worktree_git "$PRIMARY_ROOT" "$root" rev-parse --abbrev-ref HEAD 2>/dev/null)" == "$db" ]] || continue   # G1
+      cur_branch="$(launcher_worktree_git "$PRIMARY_ROOT" "$root" rev-parse --abbrev-ref HEAD 2>/dev/null)" || cur_branch=""
+      if [[ "$cur_branch" != "$db" ]]; then
+        # G1 skips this checkout by design; the skip must not be silent for the PRIMARY (#1901).
+        [[ -n "$real_primary" && "$(readlink -m -- "$root" 2>/dev/null)" == "$(readlink -m -- "$real_primary" 2>/dev/null)" ]] \
+          && report_parked_primary "$root" "$cur_branch" "$origin_ref"
+        continue   # G1
+      fi
       [[ -z "$(launcher_worktree_git "$PRIMARY_ROOT" "$root" status --porcelain 2>/dev/null)" ]] || continue                   # G2
       checkout_occupied "$root" && continue                                                     # G3 (occupied ⇒ skip)
       head_sha="$(launcher_worktree_git "$PRIMARY_ROOT" "$root" rev-parse HEAD 2>/dev/null)" || continue
