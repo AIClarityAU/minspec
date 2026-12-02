@@ -89,4 +89,8 @@ function main(argv: readonly string[]): number {
   return worst;
 }
 
-if (require.main === module) process.exit(main(process.argv.slice(2)));
+// `require.main === module` is unreliable under vitest's loader; match the repo
+// convention (filename pattern + !VITEST) so importing this file for its pure
+// helpers (resolveSpec) never runs the CLI.
+const invokedDirectly = /check-approval-readiness\.[cm]?[jt]s$/.test(process.argv[1] ?? '');
+if (invokedDirectly && !process.env.VITEST) process.exit(main(process.argv.slice(2)));
