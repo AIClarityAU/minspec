@@ -19,8 +19,8 @@ phases:
 
 # SPEC-134 - Design: specify just in time
 
-Plan for [requirements.md](requirements.md), built under the three recorded selections that
-approval ratified (OQ-1 option A, a backfill list; OQ-2 option A, five counting today's pile;
+Plan for [requirements.md](requirements.md), built under the three recorded selections (agent-recorded
+2026-10-09, not yet ratified: only approval of requirements.md ratifies them) (OQ-1 option A, a backfill list; OQ-2 option A, five counting today's pile;
 OQ-3 option A, an agent may record a no-change refresh). Citations of "today" are against
 `origin/main` `c2f53d74`, the commit this plan was written on. New code is cited by symbol,
 because its line numbers move.
@@ -73,7 +73,7 @@ Two consequences for the plan, neither a change to a requirement:
   They are unapproved, so editing them voids nothing. The openings-and-flip task group
   carries them.
 - **The approval queue is already far past five** (77 unapproved, most `specifying` drafts
-  on `main`). Under the ratified OQ-2 selection that means the drain writes no unpinned spec
+  on `main`). Under the recorded OQ-2 selection that means the drain writes no unpinned spec
   for a long time. That is the stated cost of the spec ("What this costs"), not a defect;
   the drain's wording (FR-14) is what keeps it from reading as a stall.
 
