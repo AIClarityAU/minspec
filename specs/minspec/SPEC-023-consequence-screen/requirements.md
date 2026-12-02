@@ -5,6 +5,7 @@ status: implementing
 tier: T4
 product: minspec
 epic: EPIC-004  # Classifier Validation
+implements: [packages/minspec/src/lib/consequence-analyzers.ts, packages/minspec/tests/consequence-analyzers.test.ts]
 ---
 
 # MinSpec — Consequence Screen: Tier-0 Blast-Radius Analyzers (Requirements)
