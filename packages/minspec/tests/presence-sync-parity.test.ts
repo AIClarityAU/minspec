@@ -594,6 +594,98 @@ describe('sync_shared_checkouts: gated fast-forward (rule #8 / #168)', () => {
     });
   });
 
+  describe('a guard that holds back a stale checkout says so (#4234)', () => {
+    const withStale = (check: (primary: string, sibling: string, c1: string) => void): void => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'staleskip-'));
+      try {
+        const { primary, sibling, c1 } = buildRepo(root);
+        check(primary, sibling, c1);
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    };
+
+    const skipLines = (primary: string, checkout: string): string[] => {
+      const res = spawnSync('bash', [path.join(primary, 'scripts', 'drain-inbox.sh'), '--sync-checkouts'], {
+        encoding: 'utf-8',
+        env: { ...process.env, MINSPEC_DRAIN_SELF_REFRESH: '0', MINSPEC_DRAIN_RUN_DIR: path.join(primary, '..', 'norun') },
+      });
+      expect(res.status, res.stderr).toBe(0);
+      return res.stderr.split('\n').filter((l) => l.includes(`SKIPPED stale checkout ${checkout} `));
+    };
+
+    const onlyRecord = (checkout: string): string => {
+      const sdir = path.join(checkout, '.minspec', 'sessions');
+      const names = fs.readdirSync(sdir);
+      expect(names).toHaveLength(1);
+      return path.join(sdir, names[0]);
+    };
+
+    it('G3: names the live session record that claims it, and leaves the checkout where it is', () => {
+      withStale((primary, sibling, c1) => {
+        writeLiveClaim(sibling, sibling);
+        const lines = skipLines(primary, sibling);
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain('behind origin/main by 1 commit(s)');
+        expect(lines[0]).toContain('G3: claimed by 1 live session record(s)');
+        expect(lines[0]).toContain(onlyRecord(sibling));
+        expect(git(sibling, 'rev-parse', 'HEAD')).toBe(c1);
+      });
+    });
+
+    it('G3: says why when no record claims it but dormancy cannot be proved', () => {
+      withStale((primary, sibling) => {
+        expect(skipLines(primary, sibling)[0]).toContain('G3: no session record in any worktree');
+        const sdir = path.join(primary, '.minspec', 'sessions');
+        fs.mkdirSync(sdir, { recursive: true });
+        fs.writeFileSync(path.join(sdir, 'bad.session.json'), '{ not json');
+        expect(skipLines(primary, sibling)[0]).toContain(
+          `G3: malformed session record ${path.join(sdir, 'bad.session.json')}`,
+        );
+      });
+    });
+
+    it('G1: names the branch of an off-main checkout', () => {
+      withStale((primary, sibling) => {
+        git(sibling, 'checkout', '-q', '-b', 'feature');
+        const lines = skipLines(primary, sibling);
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain('G1: not on main (HEAD: feature)');
+      });
+    });
+
+    it('G2: names an uncommitted path', () => {
+      withStale((primary, sibling) => {
+        fs.writeFileSync(path.join(sibling, 'dirty.txt'), 'uncommitted');
+        const lines = skipLines(primary, sibling);
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain('G2: uncommitted changes, first: ?? dirty.txt');
+      });
+    });
+
+    it('G4: reports local commits, and does not move the checkout', () => {
+      withStale((primary, sibling) => {
+        writeLiveClaim(primary, primary);
+        fs.writeFileSync(path.join(sibling, 'local.txt'), 'local');
+        git(sibling, 'add', 'local.txt');
+        git(sibling, 'commit', '-q', '-m', 'local');
+        const head = git(sibling, 'rev-parse', 'HEAD');
+        const lines = skipLines(primary, sibling);
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain('G4: HEAD has local commits');
+        expect(git(sibling, 'rev-parse', 'HEAD')).toBe(head);
+      });
+    });
+
+    it('is silent for a held checkout that is not behind', () => {
+      withStale((primary, sibling) => {
+        git(sibling, 'merge', '-q', '--ff-only', 'origin/main');
+        writeLiveClaim(sibling, sibling);
+        expect(skipLines(primary, sibling)).toEqual([]);
+      });
+    });
+  });
+
   it('kill-switch MINSPEC_DRAIN_GATED_FF=0 disables all ff (dormant sibling stays stale)', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gatedff-killswitch-'));
     try {
