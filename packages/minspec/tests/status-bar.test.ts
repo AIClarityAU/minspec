@@ -16,6 +16,18 @@ vi.mock('vscode', () => ({
     createStatusBarItem: vi.fn(() => mockStatusBarItem),
   },
   StatusBarAlignment: { Left: 1, Right: 2 },
+  MarkdownString: class {
+    value = '';
+    isTrusted: unknown = false;
+    appendText(v: string) {
+      this.value += v;
+      return this;
+    }
+    appendMarkdown(v: string) {
+      this.value += v;
+      return this;
+    }
+  },
 }));
 
 import * as vscode from 'vscode';
@@ -244,6 +256,38 @@ describe('resolveNextTaskKeybinding', () => {
       Object.defineProperty(process, 'platform', { value: original, configurable: true });
     }
   });
+
+  it('ships a mac override that avoids the Option+N dead key (#950)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const pkg = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 'utf8'));
+    const kb = pkg.contributes.keybindings.find(
+      (k: { command: string }) => k.command === 'minspec.nextTask',
+    );
+    expect(kb.mac).toBe('cmd+alt+n');
+    expect(kb.mac).not.toBe(kb.key);
+  });
+
+  it('ships the next-task hotkey as a GLOBAL binding, not focus-gated (#258, DR-038)', async () => {
+    // The jump to the next human review task is high-frequency, so its chord
+    // must fire from anywhere in the workbench (explorer, terminal, a webview),
+    // gated only on a workspace being open. A focus clause such as
+    // `editorTextFocus` or `focusedView == …` would silently make it local.
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const pkg = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 'utf8'));
+    const bindings = pkg.contributes.keybindings.filter(
+      (k: { command: string }) => k.command === 'minspec.nextTask',
+    );
+    expect(bindings).toHaveLength(1);
+    const [kb] = bindings;
+    expect(kb.key).toBe('alt+n');
+    expect(kb.when).toBe('workspaceFolderCount != 0');
+    expect(kb.when).not.toMatch(/Focus|focusedView|activeEditor|editorLangId/);
+    // The bound command must also be declared, or the chord is dead.
+    const commands = pkg.contributes.commands.map((c: { command: string }) => c.command);
+    expect(commands).toContain('minspec.nextTask');
+  });
 });
 
 // =============================================================================
@@ -267,14 +311,22 @@ describe('MinSpecNextTaskStatusBar class', () => {
   it('appends the shortcut to the tooltip for a pending task', () => {
     const bar = new MinSpecNextTaskStatusBar('Alt+N');
     bar.update(nextTask());
-    expect(mockStatusBarItem.tooltip).toBe('SPEC-001 is unapproved\nShortcut: Alt+N');
+    const tip = mockStatusBarItem.tooltip as unknown as { value: string; isTrusted: unknown };
+    expect(tip.value).toContain('SPEC-001 is unapproved\nShortcut: Alt+N');
+    expect(tip.value).toContain(
+      '[Change…](command:workbench.action.openGlobalKeybindings?%5B%22minspec.nextTask%22%5D)',
+    );
+    // trust scoped to the one command, never blanket `true`
+    expect(tip.isTrusted).toEqual({ enabledCommands: ['workbench.action.openGlobalKeybindings'] });
     expect(mockStatusBarItem.show).toHaveBeenCalled();
   });
 
   it('shows the shortcut even in the "clear" state', () => {
     const bar = new MinSpecNextTaskStatusBar('Alt+N');
     bar.update(null);
-    expect(mockStatusBarItem.tooltip).toBe('No pending review tasks.\nShortcut: Alt+N');
+    const tip = mockStatusBarItem.tooltip as unknown as { value: string };
+    expect(tip.value).toContain('No Pending Approvables.\nShortcut: Alt+N');
+    expect(tip.value).toContain('Change…');
   });
 
   it('omits the shortcut line when no keybinding is known (never invents one)', () => {
