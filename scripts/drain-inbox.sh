@@ -822,6 +822,11 @@ sync_shared_checkouts() {
   origin_sha="$(git -C "$PRIMARY_ROOT" rev-parse "$origin_ref" 2>/dev/null)" || return 0
   [[ -n "$origin_sha" ]] || return 0
 
+  # The real primary is git's first worktree record, never PRIMARY_ROOT: that is only the
+  # checkout the script runs from, which is a linked worktree when a session starts the
+  # drain (#1901, Refs #4221). Empty on a git failure, so nothing is reported.
+  local real_primary
+  real_primary="$(git -C "$PRIMARY_ROOT" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')" || real_primary=""
   git -C "$PRIMARY_ROOT" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' \
   | while IFS= read -r root; do
       [[ -n "$root" && -d "$root" ]] || continue
@@ -836,7 +841,7 @@ sync_shared_checkouts() {
       cur_branch="$(launcher_worktree_git "$PRIMARY_ROOT" "$root" rev-parse --abbrev-ref HEAD 2>/dev/null)" || cur_branch=""
       if [[ "$cur_branch" != "$db" ]]; then
         # G1 skips this checkout by design; the skip must not be silent for the PRIMARY (#1901).
-        [[ "$(readlink -m -- "$root" 2>/dev/null)" == "$(readlink -m -- "$PRIMARY_ROOT" 2>/dev/null)" ]] \
+        [[ -n "$real_primary" && "$(readlink -m -- "$root" 2>/dev/null)" == "$(readlink -m -- "$real_primary" 2>/dev/null)" ]] \
           && report_parked_primary "$root" "$cur_branch" "$origin_ref"
         continue   # G1
       fi

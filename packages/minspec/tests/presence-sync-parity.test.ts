@@ -546,6 +546,41 @@ describe('sync_shared_checkouts: gated fast-forward (rule #8 / #168)', () => {
       });
     });
 
+    /** Run the script copy from a linked feature worktree, with no MINSPEC_DRAIN_PRIMARY_ROOT override (the session-start path). */
+    const syncFromLinkedWorktree = (root: string, primary: string): { out: string; feature: string } => {
+      const feature = path.join(root, 'feature-wt');
+      git(primary, 'worktree', 'add', '-q', '-b', 'feature-x', feature, 'host');
+      fs.mkdirSync(path.join(feature, 'scripts'), { recursive: true });
+      fs.copyFileSync(DRAIN, path.join(feature, 'scripts', 'drain-inbox.sh'));
+      fs.cpSync(path.join(path.dirname(DRAIN), 'lib'), path.join(feature, 'scripts', 'lib'), { recursive: true });
+      const env = { ...process.env } as Record<string, string | undefined>;
+      delete env.MINSPEC_DRAIN_PRIMARY_ROOT;
+      const res = spawnSync('bash', [path.join(feature, 'scripts', 'drain-inbox.sh'), '--sync-checkouts'], {
+        encoding: 'utf-8',
+        env: { ...env, MINSPEC_DRAIN_SELF_REFRESH: '0', MINSPEC_DRAIN_RUN_DIR: path.join(root, 'norun') },
+      });
+      expect(res.status, res.stderr).toBe(0);
+      return { out: res.stderr, feature };
+    };
+
+    it('run from a linked worktree: reports the real primary, never the worktree it runs from', () => {
+      withRepo((root, primary) => {
+        const { out, feature } = syncFromLinkedWorktree(root, primary);
+        expect(out).toContain(`PARKED PRIMARY ${primary} `);
+        expect(out).not.toContain(`'${feature}'`);
+        expect(out).not.toContain(`PARKED PRIMARY ${feature}`);
+      });
+    });
+
+    it('run from a linked worktree: silent when the primary is on the default branch', () => {
+      withRepo((root, primary, sibling) => {
+        git(primary, 'worktree', 'remove', sibling);
+        git(primary, 'switch', '-q', 'main');
+        const { out } = syncFromLinkedWorktree(root, primary);
+        expect(out).not.toContain('PARKED PRIMARY');
+      });
+    });
+
     it('is silent when the primary is on the default branch', () => {
       withRepo((_root, primary, sibling) => {
         expect(syncStderr(primary), 'control: parked, so reported').toContain('PARKED PRIMARY');
