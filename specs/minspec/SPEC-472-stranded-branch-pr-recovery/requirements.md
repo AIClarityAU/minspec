@@ -142,6 +142,4 @@ faults; recovering non-`agent/issue-*` branches.
    marker; sweep derives the rest from the branch and issue); fewest moving parts, but loses
    the saved verdict and timestamps. (b) a git-ignored local state file or an issue comment;
    richer, but a local file is lost with the machine and a comment needs a working API.
-
-*Recorded selection:* none yet; these await the human's read.
   **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
