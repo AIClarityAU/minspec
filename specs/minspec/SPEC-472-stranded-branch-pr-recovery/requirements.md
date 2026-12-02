@@ -129,15 +129,19 @@ faults; recovering non-`agent/issue-*` branches.
    little holding of a drain slot and a stranded window up to one cycle. (b) wait to reset
    whatever it is; simplest, but a slot can sit idle up to an hour. (c) no wait, always defer to
    the sweep; slot freed fastest but every transient blip becomes a next-cycle PR.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 2. **Verdict after recovery.** (a) **(rec)** re-run review on the recovered PR; costs review
    tokens once more per recovered branch. (b) reuse the stored verdict; cheaper, but trusts a
    verdict whose own post step errored (as `issue-1267` did) and which may predate main moving.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 3. **Decision record.** (a) **(rec)** no DR: the change is reversible in under a day (script
    logic, DR-359 filter (parent-register record, `MMO/DR359`)); costs no durable rationale beyond this spec. (b) file a DR for the
    marker format if it becomes a cross-script contract.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 4. **Marker location.** (a) **(rec)** none beyond origin itself (branch with no PR is the
    marker; sweep derives the rest from the branch and issue); fewest moving parts, but loses
    the saved verdict and timestamps. (b) a git-ignored local state file or an issue comment;
    richer, but a local file is lost with the machine and a comment needs a working API.
 
 *Recorded selection:* none yet; these await the human's read.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
