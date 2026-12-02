@@ -65,21 +65,61 @@ export function declaredSpecId(content: string): string | undefined {
 }
 
 /**
+ * A product-root ("flat layout") spec file: `specs/<product>/<name>.md`, sitting directly in
+ * the product directory rather than in a `SPEC-NNN-slug/` directory. On main this is
+ * `specs/minspec/{requirements,design,tasks}.md`, SPEC-001. It has no directory id to
+ * mismatch against, but its declared id is still a corpus primary key (#849).
+ */
+export function isRootLayoutSpecPath(file: string): boolean {
+  return /(?:^|\/)specs\/[^/]+\/[^/]+\.md$/.test(file.replace(/\\/g, '/'));
+}
+
+/**
+ * The spec directory a file belongs to — the unit that owns one id. For a file anywhere
+ * under a `SPEC-NNN-slug/` directory that is the SPEC directory itself (so a nested file
+ * is not read as a second claimant); for a product-root spec it is the product directory.
+ */
+function specDirOf(file: string): string {
+  const norm = file.replace(/\\/g, '/');
+  const m = norm.match(/^(.*?\/SPEC-\d+[^/]*)\//);
+  return m ? m[1] : norm.slice(0, norm.lastIndexOf('/'));
+}
+
+/**
  * Returns every spec-id defect in the corpus. Empty array == clean.
  *
- * Only files whose PATH carries a `SPEC-NNN` directory are considered — anything else is
- * not a spec and is skipped rather than guessed at.
+ * Considered: files whose PATH carries a `SPEC-NNN` directory, and product-root-layout spec
+ * files (`isRootLayoutSpecPath`). Anything else is not a spec and is skipped rather than
+ * guessed at.
+ *
+ * Uniqueness is keyed on the spec DIRECTORY, not the file (#849): a spec's shards
+ * (requirements/design/tasks) share one id by design, so several files from one directory
+ * are one claimant. Whether those shards agree with each other is Rule 7's check
+ * (`validateShardIdConsistency`), not this one's.
  */
 export function checkDeclaredSpecIds(files: SpecFile[]): SpecIdDefect[] {
   const defects: SpecIdDefect[] = [];
-  /** canonical id → directories claiming it */
-  const byId = new Map<string, string[]>();
+  /** canonical id → (spec directory → first file seen there) */
+  const byId = new Map<string, Map<string, string>>();
+  const claim = (id: string, file: string): void => {
+    const dirs = byId.get(id) ?? new Map<string, string>();
+    const dir = specDirOf(file);
+    if (!dirs.has(dir)) dirs.set(dir, file);
+    byId.set(id, dirs);
+  };
 
   for (const { file, content } of files) {
     const fromPath = specIdFromPath(file);
-    if (fromPath === undefined) continue; // not a spec file
-
     const declared = declaredSpecId(content);
+
+    if (fromPath === undefined) {
+      // A product-root spec has no directory id, so there is no mismatch to report; it
+      // still owns its declared id. A non-SPEC or absent id there is Rule 2's to report.
+      if (!isRootLayoutSpecPath(file) || declared === undefined) continue;
+      const num = declared.match(/^SPEC-(\d+)$/);
+      if (num) claim(canonicalSpecId(num[1]), file);
+      continue;
+    }
 
     // A declared id that is not a SPEC id at all (`id: DR-004`, `id: 52`) is a mismatch,
     // not an absence: the file claims an identity, and it is the wrong one.
@@ -105,13 +145,14 @@ export function checkDeclaredSpecIds(files: SpecFile[]): SpecIdDefect[] {
         continue;
       }
 
-      byId.set(canonical, [...(byId.get(canonical) ?? []), file]);
+      claim(canonical, file);
     }
     // An ABSENT `id:` is Rule 2's business (every spec must declare one), not this rule's.
     // Reporting it here too would double-report a single defect.
   }
 
-  for (const [id, claimants] of [...byId.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [id, dirs] of [...byId.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const claimants = [...dirs.values()];
     if (claimants.length < 2) continue;
     defects.push({
       kind: 'duplicate',
