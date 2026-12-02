@@ -14,8 +14,8 @@ implements_reason: Task list. Owned paths are listed in design.md "Ownership"; t
 phases:
   specify: done
   clarify: done
-  plan: done
-  tasks: done
+  plan: in-progress
+  tasks: pending
   implement: pending
 ---
 

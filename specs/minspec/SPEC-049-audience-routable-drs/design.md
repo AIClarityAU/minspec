@@ -15,8 +15,8 @@ implements_reason: Plan document. The owned paths are listed under "Ownership" b
 phases:
   specify: done
   clarify: done
-  plan: done
-  tasks: done
+  plan: in-progress
+  tasks: pending
   implement: pending
 ---
 
