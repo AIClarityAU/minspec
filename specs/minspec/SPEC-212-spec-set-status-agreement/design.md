@@ -36,7 +36,7 @@ terminal `requirements.md` has a sibling that does not carry the same terminal, 
 file's status cannot be read. A new fs reader in `spec-layout.ts`,
 `readSpecSetStatusFiles`, assembles that input from disk beside the existing
 `readShardIdFiles`. Two surfaces call the same pair: the extension's **MinSpec: Validate
-Spec** command (through a new `validateSpec` option) and a new non-fatal Rule 27 in
+Spec** command (through a new `validateSpec` option) and a new non-fatal Rule 31 in
 `scripts/validate-frontmatter.ts` (`npm run validate`, the commit/CI path). The same change
 backfills the 15 sibling files that lag today, so the rule lands with zero standing
 findings.
@@ -79,6 +79,53 @@ Each was run against `9c84f799`, not inferred.
    so `status-parity.ts` treats it as free-form and reports nothing whatever the
    frontmatter says. Task 4.3 re-runs `npm run validate` to prove it.
 8. **Baseline.** `npm run validate` on `9c84f799` passes with 546 non-fatal warnings.
+
+## Interaction with SPEC-059
+
+Measured point 5 holds for what each rule compares, but the two rules still disagreed on
+their INPUT: which approval record an unsigned `design.md` / `tasks.md` is derived from.
+`status.mirror-drift` (live in `validateSpec` section 0c, fed by the **MinSpec: Validate
+Spec** command) derived each shard from its OWN record, and SPEC-059's plan (design.md,
+*Which files*) keeps that for its corpus rule. An unsigned shard then derives at most
+`specifying`, while FR-2 asks it to carry an approved requirements.md's `planning` or
+later. Every shard of an approved set would draw one warning from one rule or the other,
+and the backfill below would leave inline comments claiming the shard's status is the
+unsigned-derived value.
+
+SPEC-059's design records this tension ("Known tension, not resolved here") and leaves the
+reconciliation to whichever spec lands second, naming the simplest one: derive a shard from
+its parent's approval record. SPEC-212 lands second and takes that option.
+
+- **Rule.** An unsigned `design.md` or `tasks.md` in a `SPEC-NNN-*/` directory that has a
+  `requirements.md` is derived from requirements.md's approval record (approved, stale or
+  unapproved), with its own `phases:`. A shard WITH its own record (SPEC-001's flat set,
+  SPEC-019's `design.md`) keeps it. One shared helper decides this,
+  `specSetApprovalSubject` in `spec-layout.ts`; `commands/validate.ts` uses it before
+  calling `getApprovalStatus`.
+- **No over-claim.** A shard reads as approved only when its spec-set's requirements.md
+  is approved and current. An unapproved or stale parent still derives `specifying`, so
+  the backfill raises no shard in a set without a current approval record. Each backfill
+  target's parent was checked: all ten sets' `requirements.md` resolve `approved`.
+- **Measured effect** (re-measured at build against `main` at `d9a86290`; it supersedes the
+  Plan-time count of 15 in *Backfill* below). The build backfills 17 shards. The 9 that
+  carry a `phases:` block derived `specifying` from their own record. Judged by the
+  parent's record, 7 of them (SPEC-042 `tasks.md`, SPEC-059 both, SPEC-064 both, SPEC-211
+  both) derive `planning`, and 2 (SPEC-022 `design.md` and `tasks.md`, whose own `phases:`
+  have implement in progress) derive `implementing`. Each of the 9 carries its derived value
+  as its literal, so both rules are clean on them. SPEC-022's two are therefore ahead of
+  their requirements.md (`planning`), which DQ-2 allows, rather than equal to it. The other
+  8 have no `phases:` block and derive `new` whichever record is used: that drift predated
+  this change (their literal was `specifying` or `implementing`) and is SPEC-059 FR-4's
+  no-phases case, not changed here.
+- **Binding on SPEC-059's corpus rule.** When SPEC-059 builds its corpus pass it must call
+  the same helper, or the two surfaces split again. Its *Which files* paragraph and its
+  task 2.2 case "an unsigned `design.md` shard with `status: planning` ... is reported"
+  predate this reconciliation; that case is correct only for a shard whose parent is not
+  approved. SPEC-059's Known tension paragraph already hands this choice to the second
+  spec, so this records the choice; amending SPEC-059's plan text is left to its builder.
+- Rejected: comparing SPEC-212's rule against each shard's own derived status. That makes
+  every shard of an approved set `specifying`, which is the lag FR-2 (approved) forbids.
+  Rejected: exempting SPEC-059's shards. It would hide the same conflict on every other set.
 
 ## Architecture
 
@@ -176,12 +223,12 @@ step beside step 5 (shard-id consistency).
 
 ### Surface 2: the commit/CI path (FR-5)
 
-`scripts/validate-frontmatter.ts` gains **Rule 27 (non-fatal, #972, SPEC-212)**, placed
+`scripts/validate-frontmatter.ts` gains **Rule 31 (non-fatal, #972, SPEC-212)**, placed
 after Rule 7 (the other dir-level split-layout rule). It lists `specsDir` with
-`listCorpus('Rule 27', specsDir, '.md', false)`, takes the set of distinct
+`listCorpus('Rule 31', specsDir, '.md', false)`, takes the set of distinct
 `dirname(file)` values, and for each runs
 `validateSpecSetStatusAgreement(readSpecSetStatusFiles(dir))` inside
-`eachFile('Rule 27', dirs, false, ...)`, emitting
+`eachFile('Rule 31', dirs, false, ...)`, emitting
 `warn(\`spec-set-status ${relative(ROOT, dir)}: ${v.message}\`)`. Both functions are the same
 ones the command calls (Goal G-6, the Rule 13 pattern: one rule, every surface), imported
 from `../packages/minspec/src/lib/spec-validator` and `../packages/minspec/src/lib/spec-layout`.
@@ -234,7 +281,7 @@ Each file's `status:` line becomes its `requirements.md` status. No other line c
 | `SPEC-211-shipped-guard-test-parity/design.md` | specifying | planning |
 | `SPEC-211-shipped-guard-test-parity/tasks.md` | specifying | planning |
 
-The table is a snapshot. The builder regenerates the list from Rule 27's own output at
+The table is a snapshot. The builder regenerates the list from Rule 31's own output at
 build time (task 4.1), because sets change between this Plan and the build: any new lag on
 `main` is fixed too, and a row that no longer lags is skipped.
 
@@ -243,11 +290,11 @@ build time (task 4.1), because sets change between this Plan and the build: any 
 | File | Change | Owned by |
 |---|---|---|
 | `packages/minspec/src/lib/spec-validator.ts` | rule, types, constant, option, `validateSpec` step | modifies, not owns (as SPEC-059) |
-| `packages/minspec/src/lib/spec-layout.ts` | `readSpecSetStatusFiles` | modifies, not owns |
-| `packages/minspec/src/commands/validate.ts` | pass the option | modifies, not owns |
-| `scripts/validate-frontmatter.ts` | Rule 27 | modifies, not owns (as SPEC-059) |
+| `packages/minspec/src/lib/spec-layout.ts` | `readSpecSetStatusFiles`, `specSetApprovalSubject` | modifies, not owns |
+| `packages/minspec/src/commands/validate.ts` | pass the option; derive an unsigned shard from its parent's record | modifies, not owns |
+| `scripts/validate-frontmatter.ts` | Rule 31 | modifies, not owns (as SPEC-059) |
 | `packages/minspec/tests/spec-set-status-agreement.test.ts` | new: T0 pure-rule cases + reader cases | test file |
-| `packages/minspec/tests/validate-frontmatter-spec-set-status.test.ts` | new: Rule 27 subprocess cases | test file |
+| `packages/minspec/tests/validate-frontmatter-spec-set-status.test.ts` | new: Rule 31 subprocess cases | test file |
 | `packages/minspec/tests/validate-command.test.ts` | the option is passed | test file |
 | the 15 sibling files in *Backfill* | one `status:` line each | spec data |
 
