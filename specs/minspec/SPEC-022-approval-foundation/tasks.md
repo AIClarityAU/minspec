@@ -3,11 +3,13 @@ id: SPEC-022
 type: tasks
 # tier lives on requirements.md, the single tier-carrying approvable. A tier on a sibling
 # document is read by spec-gate.py as a second, unapproved spec. (SPEC-022 is T3.)
-# status and phases here carry the current phase state. requirements.md stays frozen at its
-# approved hash (approval sidecar under .minspec/approvals/), so its own phases lag. This file
-# has no approval record of its own, so `status` mirrors requirements.md's literal (#972;
-# Rule 31 warns when a sibling lags it). It is descriptive, never a seal.
-status: planning
+# phases here carry the current phase state. requirements.md stays frozen at its approved hash
+# (approval sidecar under .minspec/approvals/), so its own phases lag. This file has no approval
+# record of its own, so `status` is derived from these phases and requirements.md's approval
+# record (SPEC-212 design, "Interaction with SPEC-059"): implement in progress derives
+# implementing. That is ahead of requirements.md's literal, which Rule 31 (#972) allows. It is
+# descriptive, never a seal.
+status: implementing
 product: minspec
 epic: EPIC-002  # Signpost Integrity
 relates_to: [DR-034, DR-069, DR-088, SPEC-059, SPEC-070, "#95", "#116", "#898", "#1513", "#1668"]

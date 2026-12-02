@@ -55,8 +55,11 @@ export async function validateSpecCommand(node?: SpecNodeLike): Promise<void> {
     // acts read from the literal status via the one shared resolver (#1520);
     // everything else is derived from {phases, approval}.
     // SPEC-212 x SPEC-059: an unsigned design.md/tasks.md in a SPEC-NNN set is judged by
-    // its requirements.md's record, so mirror-drift and spec-set agreement ask for the
-    // same literal. A shard with its own record keeps it.
+    // its requirements.md's record, so both rules read the same approval. That does NOT make
+    // them ask for the same literal: mirror-drift derives from the shard's OWN phases, while
+    // spec-set agreement compares the two literals. A shard whose phases are ahead of
+    // requirements.md must carry the derived, ahead literal (DQ-2 allows it), and a shard
+    // with no phases derives `new`. A shard with its own record keeps it.
     const approvalSubject = getApprovalRecord(rootDir, spec.filePath) === undefined
       ? specSetApprovalSubject(spec.filePath)
       : spec.filePath;

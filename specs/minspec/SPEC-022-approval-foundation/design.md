@@ -2,9 +2,11 @@
 id: SPEC-022
 type: design
 # No tier here: requirements.md is the single tier-carrying approvable. This file has no
-# approval record of its own, so `status` mirrors requirements.md's literal (#972; Rule 31
-# warns when a sibling lags it). It is descriptive, never a seal.
-status: planning
+# approval record of its own, so `status` is derived from these phases and requirements.md's
+# approval record (SPEC-212 design, "Interaction with SPEC-059"): implement in progress derives
+# implementing. That is ahead of requirements.md's literal, which Rule 31 (#972) allows. It is
+# descriptive, never a seal.
+status: implementing
 product: minspec
 epic: EPIC-002  # Signpost Integrity
 phases:

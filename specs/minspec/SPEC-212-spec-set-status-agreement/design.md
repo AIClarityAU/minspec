@@ -106,12 +106,17 @@ its parent's approval record. SPEC-212 lands second and takes that option.
   is approved and current. An unapproved or stale parent still derives `specifying`, so
   the backfill raises no shard in a set without a current approval record. Each backfill
   target's parent was checked: all ten sets' `requirements.md` resolve `approved`.
-- **Measured effect.** Of the 15 backfilled shards, the 6 that carry a `phases:` block
-  (SPEC-042 `tasks.md`, SPEC-059 both, SPEC-064 `design.md`, SPEC-211 both) derived
-  `specifying` from their own record and now derive `planning`, equal to their literal, so
-  both rules are clean on them. The other 9 have no `phases:` block and derive `new`
-  whichever record is used: that drift predated this change (their literal was
-  `specifying` or `implementing`) and is SPEC-059 FR-4's no-phases case, not changed here.
+- **Measured effect** (re-measured at build against `main` at `d9a86290`; it supersedes the
+  Plan-time count of 15 in *Backfill* below). The build backfills 17 shards. The 9 that
+  carry a `phases:` block derived `specifying` from their own record. Judged by the
+  parent's record, 7 of them (SPEC-042 `tasks.md`, SPEC-059 both, SPEC-064 both, SPEC-211
+  both) derive `planning`, and 2 (SPEC-022 `design.md` and `tasks.md`, whose own `phases:`
+  have implement in progress) derive `implementing`. Each of the 9 carries its derived value
+  as its literal, so both rules are clean on them. SPEC-022's two are therefore ahead of
+  their requirements.md (`planning`), which DQ-2 allows, rather than equal to it. The other
+  8 have no `phases:` block and derive `new` whichever record is used: that drift predated
+  this change (their literal was `specifying` or `implementing`) and is SPEC-059 FR-4's
+  no-phases case, not changed here.
 - **Binding on SPEC-059's corpus rule.** When SPEC-059 builds its corpus pass it must call
   the same helper, or the two surfaces split again. Its *Which files* paragraph and its
   task 2.2 case "an unsigned `design.md` shard with `status: planning` ... is reported"
