@@ -126,6 +126,8 @@ After writing the files, Initialize asks for a minimum test-coverage figure, may
 | `.minspec/preferences.json` | Your answers to MinSpec's setup prompts | Yes |
 | `.minspec/sessions/`, `.minspec/queue/` | A small heartbeat file per open window, and queued phase-advance requests | Yes |
 
+**Line endings.** Files that MinSpec creates are written with LF line endings on every operating system, and so is the JSON it rewrites, such as approval records, `.minspec/config.json` and `.claude/settings.json`. The exception is moving specs to another layout, which keeps each spec's own line endings. Where Git has `core.autocrlf=true`, which is usual on Windows, `git add` accepts such a file and may warn that LF will be replaced by CRLF. If you have also set `core.safecrlf=true`, `git add` refuses it (`fatal: LF would be replaced by CRLF`), so committing a new spec, decision record or epic fails, as does MinSpec's own commit of an approval that includes such a file. To get a warning instead, run `git config core.safecrlf warn` in that repository, or convert the file to CRLF before adding it. Files pinned to LF by the `.gitattributes` block above are not affected.
+
 Accepting the "Refresh" toast later merges template updates with your edits via section-level hashing. Sections you modified are preserved. Unmodified sections get the latest template content. New template sections are appended. No AI tool is required — your specs are plain markdown files that any tool (or no tool) can read.
 
 ## Features
