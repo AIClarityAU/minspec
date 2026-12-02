@@ -1,5 +1,5 @@
 ---
-id: SPEC-137
+id: SPEC-482
 type: requirements
 status: specifying
 tier: T3
@@ -16,7 +16,7 @@ phases:
   implement: pending
 ---
 
-# SPEC-137: design.md demotion banner - a per-repo, one-way "send plans through review" choice in the spec webview
+# SPEC-482: design.md demotion banner - a per-repo, one-way "send plans through review" choice in the spec webview
 
 Issue: [#736](https://github.com/AIClarityAU/minspec/issues/736), part of umbrella
 [#712](https://github.com/AIClarityAU/minspec/issues/712). Rationale: DR-057 section 4
@@ -37,7 +37,7 @@ send a generated doc the other way. `tasks.md` is always reviewed and never offe
 - **No webview shows `design.md`.** The one webview panel is `SpecPanel`
   (`packages/minspec/src/views/spec-panel.ts:36`), a phase stepper whose only inbound message
   is `toggleTask` (`spec-panel.ts:158`). "View Design" opens the file in the ordinary text
-  editor (`commands/view-phase-file.ts:38`). `packages/minspec/package.json` contributes no
+  editor (`packages/minspec/src/commands/view-phase-file.ts:38`). `packages/minspec/package.json` contributes no
   `customEditors`. See D-5.
 - **Nothing reads a lane preference.** `designMdLane` appears in no `.ts`, `.json` or `.sh`
   file. A search of `scripts/` and `.claude/` for `minspec/queue`, `roles/tasks.md` and
@@ -63,8 +63,8 @@ configurability.
 ## Functional requirements
 
 - **FR-1 Preference.** A per-repo setting `designMdLane` with values `authored | generated`.
-  Only a cleanly absent key reads as `authored`; a present value that is not exactly
-  `authored` or `generated` is handled by FR-8 (fails toward review). Scope: this repository only (see
+  Only a cleanly absent key or the exact value `authored` reads as `authored`; a present
+  value that is not exactly `authored` or `generated` is handled by FR-8 (fails toward review). Scope: this repository only (see
   Decision D-1 for where it is stored).
 - **FR-2 Banner shown.** The spec webview shows the demotion banner on a spec's `design.md`
   view iff the effective lane is `authored` and the repo is MinSpec-opted-in (`.minspec/`
@@ -91,8 +91,8 @@ configurability.
   authored. A stored value naming it is ignored.
 - **FR-8 Fail toward review.** If the preference is present but unreadable or invalid (malformed
   JSON, wrong type, or an unrecognised value such as `authored ` or `generatd`), the effective lane is `generated` and the webview says so visibly
-  (no silent downgrade, invariant 2). Only a cleanly absent key means `authored`; an
-  explicit `null` is a present, invalid value. A missing config file is a cleanly absent
+  (no silent downgrade, invariant 2). Only a cleanly absent key or the exact value
+  `authored` means `authored`; an explicit `null` is a present, invalid value. A missing config file is a cleanly absent
   key; a file that exists but cannot be read or parsed is not. The reader for this key must
   therefore not take its answer from `loadConfig`'s merged result.
 - **FR-9 Offline and local.** Reading and writing the preference make no network call
