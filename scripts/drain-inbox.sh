@@ -711,6 +711,9 @@ SESSIONS_DIR_REL=".minspec/sessions"
 # checkout_occupied <checkout_root>
 #   exit 0 → OCCUPIED (fail-safe): caller stays fetch-only.
 #   exit 1 → PROVABLY DORMANT: caller may fast-forward.
+# Sets the global OCCUPIED_REASON to why it answered "occupied" (empty when dormant),
+# naming the session record where one decided it (#4234). Report-only: the verdict
+# never depends on it.
 # Mirrors presence.ts isCheckoutOccupied EXACTLY (jq-free, grep/sed per the FR-12
 # hook idiom; parses the atomic pretty-printed records, one field per line).
 # FAIL-SAFE: missing dir / empty / unreadable / unparseable / date/kill error ⇒
@@ -723,11 +726,12 @@ SESSIONS_DIR_REL=".minspec/sessions"
 # ALWAYS include PRIMARY_ROOT; dedup by canonical path; git failure ⇒ just primary.
 checkout_occupied() {
   local target now f body wt seen pid seen_epoch age wt_canon root sdir wt_line p pcanon
-  local live_total=0 claims=0
+  local live_total=0 claims=0 claim=""
+  OCCUPIED_REASON=""
   local -a roots=() files=()
   local seen_roots=" "
   target="$(readlink -m -- "${1:?checkout_occupied needs a root}" 2>/dev/null || echo "$1")"
-  now="$(date -u +%s 2>/dev/null)" || return 0
+  now="$(date -u +%s 2>/dev/null)" || { OCCUPIED_REASON="could not read the clock"; return 0; }
 
   # Collect every worktree root (canonical, deduped), ALWAYS including PRIMARY_ROOT.
   while IFS= read -r wt_line; do
@@ -749,25 +753,29 @@ checkout_occupied() {
     files+=( "$sdir"/*.session.json )
   done
   shopt -u nullglob
-  (( ${#files[@]} > 0 )) || return 0                            # no records anywhere ⇒ occupied
+  (( ${#files[@]} > 0 )) || { OCCUPIED_REASON="no session record in any worktree, so dormancy cannot be proved"; return 0; }   # no records anywhere ⇒ occupied
 
   for f in "${files[@]}"; do
-    body="$(cat "$f" 2>/dev/null)" || return 0
+    body="$(cat "$f" 2>/dev/null)" || { OCCUPIED_REASON="unreadable session record $f"; return 0; }
     wt="$(  sed -n 's/.*"worktreeRoot"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' <<<"$body" | head -n1)"
     seen="$(sed -n 's/.*"lastSeen"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'     <<<"$body" | head -n1)"
     pid="$( sed -n 's/.*"pid"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p'      <<<"$body" | head -n1)"
-    [[ -n "$wt" && -n "$seen" && -n "$pid" ]] || return 0      # malformed ⇒ occupied
-    seen_epoch="$(date -u -d "$seen" +%s 2>/dev/null)" || return 0
-    [[ -n "$seen_epoch" ]] || return 0
+    [[ -n "$wt" && -n "$seen" && -n "$pid" ]] || { OCCUPIED_REASON="malformed session record $f"; return 0; }      # malformed ⇒ occupied
+    seen_epoch="$(date -u -d "$seen" +%s 2>/dev/null)" || { OCCUPIED_REASON="unparseable lastSeen in session record $f"; return 0; }
+    [[ -n "$seen_epoch" ]] || { OCCUPIED_REASON="unparseable lastSeen in session record $f"; return 0; }
     age=$(( now - seen_epoch ))
     (( age < PRESENCE_STALE_SECS )) || continue                # stale ⇒ dead
     kill -0 "$pid" 2>/dev/null      || continue                # pid gone ⇒ dead
     live_total=$(( live_total + 1 ))
     wt_canon="$(readlink -m -- "$wt" 2>/dev/null || echo "$wt")"
-    [[ "$wt_canon" == "$target" ]] && claims=$(( claims + 1 ))
+    if [[ "$wt_canon" == "$target" ]]; then
+      claims=$(( claims + 1 ))
+      [[ -n "$claim" ]] || claim="$f (pid ${pid}, lastSeen ${seen})"
+    fi
   done
-  (( live_total > 0 )) || return 0     # nobody demonstrably live ⇒ occupied
+  (( live_total > 0 )) || { OCCUPIED_REASON="no live session record anywhere, so dormancy cannot be proved"; return 0; }     # nobody demonstrably live ⇒ occupied
   (( claims == 0 )) && return 1        # dormant → safe to ff
+  OCCUPIED_REASON="claimed by ${claims} live session record(s), first: ${claim}"
   return 0                             # a live peer claims it ⇒ occupied
 }
 
@@ -799,6 +807,17 @@ report_parked_primary() {
   echo "[drain] WARNING: PARKED PRIMARY $root is on '${branch}', not ${origin_ref#origin/} — the drain will not move it (G1). Stranded work: ${stranded} (${ahead} commit(s) ahead of ${origin_ref}; committed work only, judged by whether merging it would change ${origin_ref}, not git cherry). Return it with: git -C '$root' switch ${origin_ref#origin/}" >&2
 }
 
+# report_stale_skip <root> <origin_ref> <guard> <reason> (#4234). One line when a guard
+# holds back a checkout that is behind <origin_ref>, so a stale checkout can be explained
+# from the drain log. Silent when it is not behind. A count git cannot give is reported
+# as "unknown", never taken to mean current. Report-only.
+report_stale_skip() {
+  local root="$1" origin_ref="$2" guard="$3" reason="$4" behind
+  behind="$(launcher_worktree_git "$PRIMARY_ROOT" "$root" rev-list --count "HEAD..${origin_ref}" 2>/dev/null)" || behind="unknown"
+  [[ "$behind" == "0" ]] && return 0
+  echo "[drain] SKIPPED stale checkout $root (behind ${origin_ref} by ${behind:-unknown} commit(s)) — ${guard}: ${reason}" >&2
+}
+
 # sync_shared_checkouts (#168 / DR-051 §4a; reconciles "keep checkouts current"
 # with rule #8 "never mutate a live session's tree"). For EACH checkout git tracks,
 # ff to origin/<default> ONLY when ALL hold; else fetch-only:
@@ -809,11 +828,12 @@ report_parked_primary() {
 #      merge commit, never reset/rebase (no commit/WIP loss).
 # Fetch is read-only (never moves HEAD) ⇒ always safe, runs unconditionally.
 # FAIL-SAFE: any doubt (occupied / dirty / off-main / diverged / git error) ⇒
-# fetch-only. Skipped ff ⇒ stale checkout (harmless, retried); wrong ff ⇒ live-WIP
+# fetch-only. A guard that holds back a checkout behind origin/<default> says so
+# (report_stale_skip; a parked primary has its own line). Skipped ff ⇒ stale checkout (harmless, retried); wrong ff ⇒ live-WIP
 # corruption (unrecoverable). Kill-switch MINSPEC_DRAIN_GATED_FF=0.
 sync_shared_checkouts() {
   [[ "${MINSPEC_DRAIN_GATED_FF:-1}" == "0" ]] && return 0
-  local db origin_ref root head_sha origin_sha base cur_branch
+  local db origin_ref root head_sha origin_sha base cur_branch dirty
   # `|| true` inside the substitution: under `set -euo pipefail` an unset origin/HEAD
   # makes symbolic-ref exit 128, which would otherwise abort the whole drain.
   db="$(git -C "$PRIMARY_ROOT" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##' || true)"  # swallow-ok: the next line defaults empty to main via ${db:-main}, so a failed lookup and an unset origin/HEAD land on the same correct default
@@ -848,16 +868,29 @@ sync_shared_checkouts() {
       cur_branch="$(launcher_worktree_git "$PRIMARY_ROOT" "$root" rev-parse --abbrev-ref HEAD 2>/dev/null)" || cur_branch=""
       if [[ "$cur_branch" != "$db" ]]; then
         # G1 skips this checkout by design; the skip must not be silent for the PRIMARY (#1901).
-        [[ -n "$real_primary" && "$(readlink -m -- "$root" 2>/dev/null)" == "$(readlink -m -- "$real_primary" 2>/dev/null)" ]] \
-          && report_parked_primary "$root" "$cur_branch" "$origin_ref"
+        if [[ -n "$real_primary" && "$(readlink -m -- "$root" 2>/dev/null)" == "$(readlink -m -- "$real_primary" 2>/dev/null)" ]]; then
+          report_parked_primary "$root" "$cur_branch" "$origin_ref"
+        else
+          report_stale_skip "$root" "$origin_ref" G1 "not on ${db} (HEAD: ${cur_branch:-unreadable})"
+        fi
         continue   # G1
       fi
-      [[ -z "$(launcher_worktree_git "$PRIMARY_ROOT" "$root" status --porcelain 2>/dev/null)" ]] || continue                   # G2
-      checkout_occupied "$root" && continue                                                     # G3 (occupied ⇒ skip)
+      dirty="$(launcher_worktree_git "$PRIMARY_ROOT" "$root" status --porcelain 2>/dev/null)"
+      if [[ -n "$dirty" ]]; then                                # G2
+        report_stale_skip "$root" "$origin_ref" G2 "uncommitted changes, first: ${dirty%%$'\n'*}"
+        continue
+      fi
+      if checkout_occupied "$root"; then                        # G3 (occupied ⇒ skip)
+        report_stale_skip "$root" "$origin_ref" G3 "$OCCUPIED_REASON"
+        continue
+      fi
       head_sha="$(launcher_worktree_git "$PRIMARY_ROOT" "$root" rev-parse HEAD 2>/dev/null)" || continue
       [[ "$head_sha" == "$origin_sha" ]] && continue          # already current
-      base="$(launcher_worktree_git "$PRIMARY_ROOT" "$root" merge-base HEAD "$origin_ref" 2>/dev/null)" || continue
-      [[ "$base" == "$head_sha" ]] || continue                # G4: diverged (local commits) ⇒ skip, never reset
+      base="$(launcher_worktree_git "$PRIMARY_ROOT" "$root" merge-base HEAD "$origin_ref" 2>/dev/null)" || base=""
+      if [[ "$base" != "$head_sha" ]]; then                   # G4: diverged (local commits) ⇒ skip, never reset
+        report_stale_skip "$root" "$origin_ref" G4 "HEAD has local commits (or no merge base), so it cannot fast-forward"
+        continue
+      fi
       launcher_worktree_git "$PRIMARY_ROOT" "$root" merge --ff-only "$origin_ref" -q 2>/dev/null \
         && echo "[drain] fast-forwarded DORMANT checkout $root → ${origin_ref} (${origin_sha:0:7})." \
         || echo "[drain] WARNING: ff of $root refused by git — left as-is (fetch-only)." >&2
