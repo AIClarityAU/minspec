@@ -1,7 +1,7 @@
 // SPEC-136 FR-5 (hash), FR-9, FR-16: the core's `hash` equals the library's specHash for the
 // same file, every result carries a stamped coreVersion, and failures exit non-zero.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -341,6 +341,26 @@ describe('the two ways in offer one set (FR-10, FR-11, FR-26)', () => {
     expect(frames[1].result).toEqual({});
   });
 
+  // MCP revision 2026-07-28 drops the initialize/initialized handshake: a client of that
+  // revision sends no initialize and carries protocol version, client identity and
+  // capabilities per request in params._meta (#1217). This server keeps no per-connection
+  // state, so such a client must be served exactly like one that did the handshake. If a
+  // handler ever starts gating on a prior initialize, or rejecting unknown params keys,
+  // this test goes red.
+  it('serves a client that never sends initialize and carries per-request _meta (#1217)', () => {
+    const meta = { protocolVersion: '2026-07-28', clientInfo: { name: 't', version: '0' }, capabilities: {} };
+    const stateless = session([
+      { jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: meta } },
+      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { _meta: meta, name: 'hash', arguments: { spec: 'specs/a.md' } } },
+    ]);
+    expect(stateless.status).toBe(0);
+    expect(stateless.frames.map((f) => f.id)).toEqual([1, 2]);
+    expect(stateless.frames.every((f) => f.error === undefined)).toBe(true);
+    const withHandshake = session([...handshake, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'hash', arguments: { spec: 'specs/a.md' } } }]);
+    expect(stateless.frames[0].result).toEqual(withHandshake.frames[2].result);
+    expect(JSON.parse(stateless.frames[1].result.content[0].text)).toEqual(JSON.parse(withHandshake.frames[3].result.content[0].text));
+  });
+
   it('an unknown method is -32601; an unknown notification gets no reply', () => {
     const { frames } = session([
       { jsonrpc: '2.0', id: 7, method: 'resources/list' },
@@ -368,22 +388,71 @@ describe('the two ways in offer one set (FR-10, FR-11, FR-26)', () => {
     expect(surfaceDiff([...tools, 'approve'], tools)).toEqual([]);
   });
 
+  /**
+   * Run `body` with a `restore` that puts the project back, at the same path, as it was on entry.
+   * An operation that writes (`activate`) reports what it found, so "the same call" both ways
+   * means the same starting state as well as the same arguments. Restored on exit too.
+   */
+  const withRestore = (body: (restore: () => void) => void) => {
+    const saved = mkdtempSync(join(work, 'saved-'));
+    cpSync(project, saved, { recursive: true });
+    const restore = () => {
+      rmSync(project, { recursive: true, force: true });
+      cpSync(saved, project, { recursive: true });
+    };
+    try {
+      body(restore);
+    } finally {
+      restore();
+      rmSync(saved, { recursive: true, force: true });
+    }
+  };
+  const gitConfig = () => readFileSync(join(project, '.git', 'config'), 'utf8');
+
   it('one call per operation gives a deep-equal envelope the command line and the tool server', () => {
     const offered = OPERATIONS.filter(offeredAsTool);
     expect(offered.length).toBeGreaterThan(0);
     const calls = offered.map((op, i) => ({
       jsonrpc: '2.0', id: 100 + i, method: 'tools/call', params: { name: op.name, arguments: ARGS[op.name] ?? {} },
     }));
-    const { frames } = session(calls);
-    expect(frames).toHaveLength(offered.length);
-    offered.forEach((op, i) => {
-      const flags = Object.entries(ARGS[op.name] ?? {}).flatMap(([k, v]) => [`--${k}`, v]);
-      const cli = runCore(bundle, [op.name, '--root', project, ...flags]);
-      const viaTool = JSON.parse(frames[i].result.content[0].text);
-      expect(viaTool, op.name).toEqual(cli.json);
-      expect(frames[i].result.isError).toBe(cli.json.outcome !== 'pass');
+    withRestore((restore) => {
+      const before = gitConfig();
+      const { frames } = session(calls);
+      expect(frames).toHaveLength(offered.length);
+      const afterTools = gitConfig();
+      // Both sides run the same operations in the same order from the same state.
+      restore();
+      expect(gitConfig()).toBe(before);
+      offered.forEach((op, i) => {
+        const flags = Object.entries(ARGS[op.name] ?? {}).flatMap(([k, v]) => [`--${k}`, v]);
+        const cli = runCore(bundle, [op.name, '--root', project, ...flags]);
+        const viaTool = JSON.parse(frames[i].result.content[0].text);
+        expect(viaTool, op.name).toEqual(cli.json);
+        expect(frames[i].result.isError).toBe(cli.json.outcome !== 'pass');
+      });
+      // The same write landed both ways, and it was a real write.
+      expect(gitConfig()).toBe(afterTools);
+      expect(afterTools).not.toBe(before);
     });
   }, 60_000);
+
+  it('control: without the restore, a writing operation gives a different envelope', () => {
+    withRestore((restore) => {
+      const viaTool = () =>
+        JSON.parse(
+          session([{ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'activate', arguments: {} } }]).frames[0]
+            .result.content[0].text,
+        );
+      const viaCli = () => runCore(bundle, ['activate', '--root', project]).json;
+      const first = viaTool();
+      expect(first.data).toEqual({ hooksPath: '.minspec/hooks', previous: '' });
+      const unrestored = viaCli();
+      expect(unrestored).not.toEqual(first);
+      expect(unrestored.data.previous).toBe('.minspec/hooks');
+      restore();
+      expect(viaCli()).toEqual(first);
+    });
+  }, 30_000);
 
   it('control: different arguments give a different envelope', () => {
     const { frames } = session([
