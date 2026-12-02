@@ -8,7 +8,7 @@ type: tasks
 status: planning
 product: minspec
 epic: EPIC-009  # Team Readiness
-relates_to: [SPEC-039, SPEC-026, SPEC-050, DR-065, "#1316", "#1370", "#1162"]
+relates_to: [SPEC-039, SPEC-026, SPEC-050, DR-051, DR-065, "#1316", "#1370", "#1162", "#809"]
 phases:
   specify: done
   clarify: done
@@ -167,14 +167,14 @@ Rules for every task:
   filesystem writer it reports inside `pushWorkBranchCommand`). In
   `push-work-branch.test.ts`, a manifest case: `package.json` contributes
   `minspec.pushWorkBranch` titled `MinSpec: Push work via branch` and a keybinding
-  `ctrl+k ctrl+b` / `mac: cmd+k cmd+b` with `when: workspaceFolderCount != 0`, and no other
+  `ctrl+k ctrl+w` / `mac: cmd+k cmd+w` with `when: workspaceFolderCount != 0`, and no other
   MinSpec keybinding uses that chord.
 - [ ] **6.2** `packages/minspec/package.json` (command and keybinding beside
   `minspec.pushDocsLane`), `packages/minspec/src/extension.ts`
   (`registerCommand('minspec.pushWorkBranch', (folderArg?: string) =>
   pushWorkBranchCommand(folderArg, { selfSessionId: presence.sessionId }))`),
   `packages/minspec/README.md` (the network-actions row naming `gh auth status`,
-  `git fetch`, `git push`, `gh pr create`; the shortcut row `Ctrl+K Ctrl+B` (`Cmd+K Cmd+B`
+  `git fetch`, `git push`, `gh pr create`; the shortcut row `Ctrl+K Ctrl+W` (`Cmd+K Cmd+W`
   on macOS); the commands row). Keybinding choice and the shadowed default: design.md
   *Keybinding*; state both in the pull request body.
   *Done when:* 6.1 is green, `readme-manifest-parity.test.ts`,

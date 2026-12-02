@@ -35,31 +35,30 @@ only where the design depends on them.
 | OQ-2 persist the selection | No. Every run opens an all-deselected picker; only ordering and highlighting are recomputed | requirements, Resolved Questions |
 | OQ-3 presence dependency | Ship without it. Presence data only ever de-highlights; its absence produces the plain `origin/main` view | requirements, Resolved Questions |
 | OQ-4 the boundary DR | Drafted by task 1 as `status: proposed`; its content is *The two sanctioned routes* below. No code task waits on its acceptance, because the requirements give the DR the precedent, not the command | requirements, Resolved Questions; #1370 |
-| FR-1 keybinding | **`Ctrl+K Ctrl+B` / `Cmd+K Cmd+B`, kept.** See *Keybinding* below: the check Clarify asked Plan to run found a conflict on both the proposed chord and its fallback, and the fallback's is the worse one | this plan, from VS Code source; recorded so a reviewer can overrule it in one line of `package.json` |
+| FR-1 keybinding | **`Ctrl+K Ctrl+W` / `Cmd+K Cmd+W`**, the fallback approved FR-1 prescribes. See *Keybinding* below: the check Clarify asked Plan to run found `Ctrl+K Ctrl+B` taken by a VS Code default, so the approved fallback applies | requirements, Resolved Questions (FR-1 keybinding narrowed); this plan's conflict check |
 | FR-8 what "clean up" runs | It hands off to the existing **MinSpec: Tidy primary checkout** (`minspec.tidyPrimary`, #1162) and never discards anything itself | this plan; see *Cleanup after merge* |
 
 ### Keybinding
 
-Clarified FR-1 asks Plan to check `Ctrl+K Ctrl+B` against VS Code's defaults and fall back
-to `Ctrl+K Ctrl+W` on a conflict. Checked on 2026-10-29 against VS Code's own sources:
+Approved FR-1 asks Plan to check `Ctrl+K Ctrl+B` against VS Code's defaults and, if it
+conflicts, fall back to `Ctrl+K Ctrl+W` (work) before implementation. Checked on 2026-10-29
+against VS Code's own sources:
 
 - `Ctrl+K Ctrl+B` is **Set Selection Anchor**: `KeyChord(KeyMod.CtrlCmd | KeyCode.KeyK,
   KeyMod.CtrlCmd | KeyCode.KeyB)`, `when: editorTextFocus`, weight `EditorContrib`, in
   `src/vs/editor/contrib/anchorSelect/browser/anchorSelect.ts` (microsoft/vscode `main`).
+  This is the conflict FR-1 told Plan to look for, so the fallback applies.
 - `Ctrl+K Ctrl+W` is **Close All Editors** (`workbench.action.closeAllEditors`), listed in
   the default-keybindings example of `docs/configure/keybindings.md` (microsoft/vscode-docs
-  `main`), with no `when` clause.
+  `main`), with no `when` clause. It shadows that default; approved FR-1 prescribes it
+  regardless, and this plan follows the approved text.
 
-An extension's contributed keybinding outranks a built-in one on the same chord, so either
-choice shadows a default. Set Selection Anchor is a rarely used selection helper that still
-works from the Command Palette; Close All Editors is a common window-management chord that
-users reach for by muscle memory. Applying the fallback literally would trade a small
-conflict for a large one, which is the opposite of what the Clarify check was for, so this
-plan keeps the proposed chord. Rejected: `Ctrl+K Ctrl+W` (the larger shadow above); a third,
-unlisted chord (no requirement names one and it would need its own conflict search); a
-`!editorTextFocus` guard (the command would then not fire from the editor, where the user
-is when a commit is refused). The chord is one `package.json` entry, so overruling this
-costs one line.
+An extension's contributed keybinding outranks a built-in one on the same chord, so the
+chosen chord shadows Close All Editors, which remains reachable from the Command Palette.
+The shadow is a known cost of the approved fallback, stated here and in the pull request
+body so the implementer and reviewer see it. The chord is one `package.json` entry, so a
+later change to a different chord costs one line, but that is a change to approved FR-1
+and belongs in a requirements amendment, not in this plan.
 
 ## Approach in one paragraph
 
@@ -262,7 +261,7 @@ consented one) updates; MinSpec never fetches to make the offer.
 files; each change is the same shape as `minspec.pushDocsLane`'s entry:
 
 - `packages/minspec/package.json`: the command (`MinSpec: Push work via branch`) and the
-  keybinding (`ctrl+k ctrl+b`, `mac: cmd+k cmd+b`, `when: workspaceFolderCount != 0`).
+  keybinding (`ctrl+k ctrl+w`, `mac: cmd+k cmd+w`, `when: workspaceFolderCount != 0`).
 - `packages/minspec/src/extension.ts`: `registerCommand('minspec.pushWorkBranch', ...)`
   passing `presence.sessionId` for the self-exclusion in Gather step 8.
 - `packages/minspec/README.md`: the network-actions table, the shortcuts table and the
