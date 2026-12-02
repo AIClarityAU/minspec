@@ -36,9 +36,11 @@ After the claim is won and before `DISPATCH_CLAIMED=1`, `dispatch-issue.sh` call
 worktrees through `launcher_git` and answers `none`, `prune`, `reuse` or `defer`. `none`
 leaves today's path unchanged. `reuse` makes the dead owner's folder this run's worktree,
 with its commits and files in place. `defer` leaves through `exit_declined`, which can
-still answer "refused before starting" at that point. `prune` (folder gone) is blocked on
-the FOUNDER item below; until it is answered, that arm also defers and removes nothing. A
-failed listing stops the run and never reads as `none`.
+still answer "refused before starting" at that point. `prune` (folder gone) is planned as a
+targeted `git worktree remove <holder>` with no `--force`, never a repository-wide prune.
+FR-2's wording is pending a separate spec-text PR (see *Folder gone* below); until then
+that arm also defers and removes nothing. A failed listing stops the run and never reads as
+`none`.
 
 ## Root cause: confirmed in a scratch repository
 
@@ -77,8 +79,8 @@ real agent worktree.
    an unrelated detached worktree's folder moved away, `git worktree prune` dropped both
    registrations. `git fsck --unreachable --no-reflogs` then listed the unrelated
    worktree's only commit, and git no longer worked in its folder after it was moved back.
-   `git worktree remove <holder>` (no `--force`) dropped only the holder's. On 2026-12-01
-   the real repository listed 160 worktrees, none prunable (`git worktree list` and
+   `git worktree remove <holder>` (no `--force`) dropped only the holder's. On 2026-11-30
+   (UTC) the real repository listed 160 worktrees, none prunable (`git worktree list` and
    `git worktree prune --dry-run -v`, both read-only).
 6. **Names and links.** #4167 plans `reuse` for `issue-7-foo`, where FR-5 requires a
    parsable sid, and for an eligible path that is a symlink to a folder outside the base.
@@ -109,7 +111,7 @@ Rows are checked from top to bottom, and the first match wins. "Outcome" is the 
 | Outside the base, or not named `issue-<N>-*` (D3) | `defer` | `deferred` |
 | Locked, mid-rebase or mid-bisect | `defer` | `unknown-deferred` |
 | Cannot tell whether the folder exists | `defer` | `unknown-deferred` |
-| Folder proven absent and git says `prunable` | `prune` (blocked: FOUNDER item) | `pruned` once settled; `deferred` until then |
+| Folder proven absent and git says `prunable` | `prune`: targeted remove (blocked: FR-2 wording) | `pruned` once built; `deferred` until then |
 | Folder absent, but git does not say `prunable` | `defer` | `unknown-deferred` |
 | Path is a symlink, or its real parent is not the base | `defer` | `unknown-deferred` |
 | No `sid-<pid>-<starttime>` in the name, or no won claim | `defer` | `unknown-deferred` |
@@ -176,7 +178,7 @@ Where the code and an approved requirement differ, the requirement wins.
 | A refused fast-forward fails the run after the claim | FR-6, AC-3 | 2.3 |
 | The fast-forward can overwrite an ignored file or autostash dirty work | FR-3, AC-3 | 2.3 |
 | An unsearchable parent reads as "folder gone" | FR-2, FR-5 | 2.4 |
-| Uses targeted `worktree remove`, where FR-2 names `git worktree prune` | FR-2 | 2.4, 3.2 |
+| Runs the targeted `worktree remove` as planned here, but FR-2's wording does not yet say so, and Plan holds this arm until it does | FR-2 | 2.4, 3.2 |
 | Misses rebase and bisect holders | FR-6 | 2.5 |
 | Reuses a folder with no parsable sid | FR-5 | 2.6 |
 | Reuses a symlink to a folder outside the base | Blast-radius invariant, D3 | 2.6 |
@@ -220,25 +222,26 @@ can be undone in under a day with a small script change.
   checking the other worktrees and does not forbid this one. Rejected: skipping the own
   path. Cost: a repeated derived sid reuses its folder, and an override sid defers (P3).
 
-## FOUNDER item (open; no choice made here)
+## Folder gone: targeted remove (FR-2 wording pending)
 
-**How should dispatch drop a holder whose folder is gone?** FR-2 says to run
-`git worktree prune`. The blast-radius invariant makes only this dispatcher's `issue-N`
-worktrees eligible. Finding 5 shows that the prune can drop other registrations and leave
-a commit unreachable, so the two sentences conflict when anything else is prunable. No
-decision record that mentions `worktree prune` was found in `docs/decisions/`.
+**Planned behaviour.** When the holder's folder is proven absent (P5), dispatch drops that
+one registration with `git worktree remove <holder>`, with no `--force`. It never runs a
+repository-wide prune.
 
-- **(a) Targeted `git worktree remove <holder>`, no `--force` (rec).** The separate wording
-  PR for requirements.md would change FR-2. Cost: the edit voids the approval hash, so the
-  spec must be approved again before this arm is built.
-- **(b) Repository-wide `git worktree prune`.** The blast-radius invariant would change
-  instead. Cost: it needs the same new approval, and unrelated work can become unreachable.
-- **(c) Prune only when a dry run names this holder alone; otherwise defer.** FR-2 would
-  gain that condition. Cost: it needs the same new approval, and another folder can vanish
-  between the dry run and the prune.
+**Why.** The blast-radius invariant makes only this dispatcher's `issue-N` worktrees
+eligible. Finding 5 shows that a repository-wide prune can drop other registrations and
+leave a commit unreachable, while the targeted remove dropped only the holder's.
 
-Task 3.2 is blocked on this item. Detection, reuse and deferral (the first slice) are not.
-AC-2 (folder deleted, then a new worktree) stays unmet until 3.2 lands.
+**FR-2 wording is pending.** The approved FR-2 text still names a different command. A
+separate spec-text PR will change it; this Plan does not edit requirements.md. That edit
+voids the approval hash, so the spec must be approved again before task 3.2 is built. This
+choice was settled by the agent coordinating this work, not by the founder.
+
+Rejected: a repository-wide prune (reaches unrelated work), and pruning only when a dry run
+names this holder alone (another folder can vanish between the dry run and the prune).
+
+Task 3.2 is blocked on that wording. Detection, reuse and deferral (the first slice) are
+not. AC-2 (folder deleted, then a new worktree) stays unmet until 3.2 lands.
 
 ## Files
 
@@ -269,4 +272,4 @@ Separately, a later PR fixes ownership and stale wording in requirements.md. PR 
 
 ## Follow-ups (tracked)
 
-None beyond [tasks.md](tasks.md) and the FOUNDER item.
+None beyond [tasks.md](tasks.md) and the FR-2 spec-text PR.
