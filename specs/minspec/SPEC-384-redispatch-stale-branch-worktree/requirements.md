@@ -1,7 +1,7 @@
 ---
 id: SPEC-384
 type: requirements
-status: planning
+status: specifying
 tier: T3
 product: minspec
 epic: EPIC-009  # Team Readiness — concurrent multi-session coordination (worktree reclaim built on the SPEC-044 claim/lease)
@@ -9,8 +9,10 @@ aspects: [dispatch, worktrees, drain, crash-recovery, invariant-2]
 relates_to: ["#3909", "#3452", DR-066, SPEC-044]
 implements: none
 implements_reason: >-
-  Specified, not built. No design.md/tasks.md exist; the Clarify choices below carry agent-recorded
-  selections of the recommended option (DR-123); approving the spec will ratify them.
+  Specified and planned, not built. design.md and tasks.md are on main (#4222). Code for part of
+  the design is in open PR #4167, not merged, so this spec claims no files yet. The Clarify choices
+  below carry agent-recorded selections of the recommended option (DR-123); approving the spec will
+  ratify them.
 phases:
   specify: done
   clarify: done
@@ -21,8 +23,10 @@ phases:
 
 # SPEC-384: Dispatch reclaims or defers when an old worktree still holds `agent/issue-N` (Requirements)
 
-> **SPECIFICATION ONLY.** Nothing is built by the dispatch that produced this. Its *Decisions
-> needed (Clarify)* carry recorded selections (DR-123); approving the spec will ratify them, and it must be approved before code changes.
+> **NOT BUILT.** The plan is merged ([design.md](design.md), [tasks.md](tasks.md); #4222, merge
+> commit `7991ca25`). Code for part of it is in open PR #4167, which has not merged. The
+> *Decisions needed (Clarify)* carry recorded selections (DR-123); approving the spec will ratify
+> them, and it must be approved before code changes.
 
 Materializes #3909. Sibling: #3452 (stale
 *branch* left behind; handled by `scripts/lib/issue-branch.sh`). This is the stale *worktree
@@ -52,9 +56,11 @@ Bad state: drain re-dispatch of a crashed issue dies with
   (`git worktree list --porcelain`, run via the repo's pinned `launcher_git`) whether any worktree
   other than the one about to be created has that branch checked out. The check is a library
   function (alongside `scripts/lib/issue-branch.sh`) so it is unit-testable without a full dispatch.
-- **FR-2 Folder gone → prune.** If the holder's path no longer exists on disk (git marks it
-  `prunable`), run `git worktree prune` and proceed with the normal plan. No work is lost: nothing
-  exists to lose; the branch itself is untouched (#3452 rule).
+- **FR-2 Folder gone → drop that one registration.** If the holder's path no longer exists on disk
+  (git marks it `prunable`), run `git worktree remove <holder>` with no `--force` and proceed with
+  the normal plan (outcome `pruned`). If the holder is dirty, or git otherwise refuses the removal,
+  defer and remove nothing. Never run a repository-wide `git worktree prune`. The branch itself is
+  untouched (#3452 rule).
 - **FR-3 Folder present, owner not alive → recover, never discard.** The holder is classified dead
   by the same liveness witness the claim lease uses (SPEC-044; the lease for that sid expired or is
   absent). The old worktree is then handled per the Clarify choice (D1). Under no option may
@@ -128,3 +134,16 @@ Changing the daily junk sweep; general crash detection (`agent-crashed` labellin
   a human checkout holding the branch blocks dispatch until they release it) versus erroring loudly.
 
   **Recorded selection: the recommended option,** treat a holder outside `WORKTREE_BASE` as in flight. Agent pick of the recommended option, no human chose it; founder decision, queue item clarsel (2026-11-17), DR-123, recorded 2026-11-22; sign-off ratifies it.
+
+## Decision: how FR-2 drops a missing holder
+
+Decided on 2026-11-30 by the agent coordinating this work (the runner), not by the founder.
+FR-2 first named `git worktree prune`. That conflicts with the blast-radius invariant above: a
+repository-wide prune can drop other registrations and orphan unrelated work (design.md, finding
+5). FR-2 now names a targeted `git worktree remove <holder>` with no `--force`, which defers when
+the holder is dirty.
+
+Rejected alternatives:
+
+- **Repository-wide prune.** It can orphan unrelated work.
+- **Dry run, then prune.** It races: another folder can vanish between the dry run and the prune.
