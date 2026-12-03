@@ -387,6 +387,7 @@ CONTENT
   done
   SUPERSEDED="$_kept"
 
+  local clear_failed=""
   if [[ -n "$SUPERSEDED" ]] && ! gh issue edit "$ISSUE" --repo "$REPO" --remove-label "$SUPERSEDED" >/dev/null 2>&1; then
     # `gh` resolves label NAMES against the repo's label set and fails the whole
     # request if any one of them does not exist there — which would leave EVERY
@@ -398,7 +399,20 @@ CONTENT
       gh issue edit "$ISSUE" --repo "$REPO" --remove-label "$one" >/dev/null 2>&1 || failed+="${one} "
     done
     if [[ -n "$failed" ]]; then
+      clear_failed="$failed"
       echo "WARNING: could not clear superseded label(s) on #$ISSUE: ${failed}— if a human-gate label lingers it will keep countermanding this verdict at dispatch; clear it by hand." >&2
+    fi
+  fi
+
+  # #4169: a dispatchable verdict releases a held issue's labels above, so it releases the
+  # local `minspec-held` second witness too, or dispatch refuses [held] forever. Same limits
+  # as the labels: a quarantine is never laundered by re-triage (--keep-quarantine also
+  # covers the case where the quarantine LABEL write never landed), and a label that would
+  # not clear leaves the issue held.
+  if [[ "$LABEL" == "agent-ready" || "$LABEL" == "agent-ready-specify" ]] \
+     && [[ -z "$clear_failed" && ",${CURRENT_LABELS}," != *",agent-quarantined,"* ]]; then
+    if ! "$READY_CHECK" --clear-held "$ISSUE" --keep-quarantine; then
+      echo "WARNING: could not clear the minspec-held marker for #$ISSUE; delete it by hand or dispatch will keep refusing [held]." >&2
     fi
   fi
 
