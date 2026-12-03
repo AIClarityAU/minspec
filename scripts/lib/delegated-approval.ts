@@ -118,6 +118,58 @@ export function resolveReviewer(env: Readonly<Record<string, string | undefined>
 }
 
 /**
+ * THIS repository's reviewer configuration, for the drain's CLI entrypoints only (#4175).
+ *
+ * The repository runs the review-only App: its `AI_REVIEW_APP` variable is `review` and
+ * `aiclarity-minspec-review[bot]` writes every `ai-review` check-run and verdict comment
+ * (#4078). A drain or agent session cannot read Actions variables (its App token gets a
+ * 403), so a session whose environment names neither variable fell back to the shipped
+ * builder default, and the foreign-verdict tripwire in `judgeHeadReviewPass` then held
+ * every delegated spec merge with `reviewer-identity-mismatch`.
+ *
+ * These are identities, not credentials: an App login names who may write a verdict and
+ * grants nothing. Review mode trusts ONLY the review App; the builder App and every other
+ * login stay refused. Rejected alternative: trusting the builder AND the review App
+ * together, because the builder token is held by agent sessions, so a builder-written
+ * check-run would then pass where review mode refuses it.
+ *
+ * If the repository's variables ever move, a session still carrying these values meets a
+ * verdict from an App it does not trust and denies (fail closed, the same visible
+ * message), never trusts a guessed App. An environment that sets either variable wins
+ * outright, so an operator can always override.
+ */
+export const REPOSITORY_REVIEWER_ENV: Readonly<{ AI_REVIEW_APP: string; AI_REVIEW_BOT_LOGINS: string }> = Object.freeze({
+  AI_REVIEW_APP: 'review',
+  AI_REVIEW_BOT_LOGINS: 'aiclarity-minspec-review[bot]',
+});
+
+const reviewerVarSet = (v: string | undefined): boolean => typeof v === 'string' && v.trim() !== '';
+
+/**
+ * The environment the drain's delegated-approval judgement should read: `env` unchanged
+ * when it sets either reviewer variable, else `env` with {@link REPOSITORY_REVIEWER_ENV}
+ * filled in. Pure; never mixes an operator value with a repository default.
+ */
+export function withRepositoryReviewer(
+  env: Readonly<Record<string, string | undefined>>,
+): Record<string, string | undefined> {
+  if (reviewerVarSet(env.AI_REVIEW_APP) || reviewerVarSet(env.AI_REVIEW_BOT_LOGINS)) return { ...env };
+  return { ...env, ...REPOSITORY_REVIEWER_ENV };
+}
+
+/**
+ * Fill {@link REPOSITORY_REVIEWER_ENV} into `env` (default: this process's) in place, when
+ * it sets neither reviewer variable. Called by the CLI entrypoints the drain spawns
+ * (`delegated-approval.ts`, `delegated-merge.ts`), and nowhere else: the pure judges keep
+ * reading their environment exactly as the gating workflows do (reviewer-identity-parity).
+ */
+export function applyRepositoryReviewer(env: NodeJS.ProcessEnv = process.env): void {
+  if (reviewerVarSet(env.AI_REVIEW_APP) || reviewerVarSet(env.AI_REVIEW_BOT_LOGINS)) return;
+  env.AI_REVIEW_APP = REPOSITORY_REVIEWER_ENV.AI_REVIEW_APP;
+  env.AI_REVIEW_BOT_LOGINS = REPOSITORY_REVIEWER_ENV.AI_REVIEW_BOT_LOGINS;
+}
+
+/**
  * The SHIPPED DEFAULT reviewer (AI_REVIEW_APP unset), taken from the guard so there is no
  * second literal. Used for messages and test fixtures; the judgement below never reads it.
  */
@@ -729,6 +781,8 @@ function writeLifecycle(repoRoot: string, abs: string, act: DelegatedAct): void 
 if (/(^|[\\/])delegated-approval\.ts$/.test(process.argv[1] ?? '')) {
   let code = 1;
   try {
+    // Before any judgement reads the reviewer (#4175).
+    applyRepositoryReviewer();
     code = main();
   } catch (err) {
     console.log(JSON.stringify({ ok: false, reason: 'errored', detail: String(err).split('\n')[0] }));
