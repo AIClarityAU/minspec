@@ -16,7 +16,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 
-import { resolveNextTask, resolvePipeline } from '@aiclarity/shared';
+import { isFreshnessTask, resolveNextTask, resolvePipeline } from '@aiclarity/shared';
 import { buildArtifactGraph } from '../src/lib/artifact-graph';
 import { approveSpec } from '../src/lib/approval';
 
@@ -313,7 +313,18 @@ describe('implement hole — end to end through the resolver', () => {
     approveSpec(root, file, 'T3', 'tester@example.com', fixedClock);
     const g = buildArtifactGraph(root);
     expect(g.specs.find((s) => s.id === 'SPEC-001')!.status).toBe('implementing'); // the folded band
-    expect(resolvePipeline(g).map((t) => t.kind)).not.toContain('phase-action');
+    // SPEC-134 FR-17: an approved spec in its plan phase that is not known to be fresh gets a
+    // refresh or check task, which is a `phase-action`. That task never tells it to implement.
+    const tasks = resolvePipeline(g);
+    expect(tasks.filter((t) => t.kind === 'phase-action').every(isFreshnessTask)).toBe(true);
+    expect(tasks.filter((t) => /Implement|Break|Finish/.test(t.imperative))).toStrictEqual([]);
+    // With freshness known to be `fresh`, no refresh task stands in, so only the phase gate
+    // keeps a build action away. Without this row, removing the phase gate still passes.
+    const fresh = {
+      ...g,
+      specs: g.specs.map((s) => ({ ...s, freshness: { state: 'fresh' as const, baseline: { commit: 'a'.repeat(40), derived: false } } })),
+    };
+    expect(resolvePipeline(fresh).map((t) => t.kind)).not.toContain('phase-action');
   });
 
   it('an UNREADABLE tasks.md degrades to missing-tasks rather than throwing (INV-DEGRADE)', () => {
