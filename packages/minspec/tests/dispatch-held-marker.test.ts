@@ -10,6 +10,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
 import { execFileSync, spawnSync } from 'child_process';
+import { provenanceAnswer } from './helpers/agent-launch-harness';
 
 vi.setConfig({ testTimeout: 30_000 });
 afterAll(() => {
@@ -18,6 +19,7 @@ afterAll(() => {
 
 const GATE = path.resolve(__dirname, '../../../scripts/dispatch-ready-check.sh');
 const DISPATCH = path.resolve(__dirname, '../../../scripts/dispatch-issue.sh');
+const TRIAGE = path.resolve(__dirname, '../../../scripts/triage-inbox.sh');
 const BODY = '# Fix the thing\n\nThe thing is broken. Please fix it.';
 
 function tmp(): string {
@@ -138,5 +140,60 @@ describe('dispatch-ready-check.sh --clear-held (#4169 release path)', () => {
   it('approve-issue.sh calls --clear-held, but not for an agent-quarantined issue', () => {
     const src = fs.readFileSync(path.resolve(__dirname, '../../../scripts/approve-issue.sh'), 'utf-8');
     expect(src).toMatch(/grep -qx "agent-quarantined" <<<"\$CURRENT_LABELS"[\s\S]*--clear-held "\$ISSUE"/);
+  });
+});
+
+describe('triage-inbox.sh releases the marker on a dispatchable re-triage (#4169)', () => {
+  function retriage(markerReason: string, labels: string[], tier = 'T2'): boolean {
+    const dir = tmp();
+    const base = path.join(dir, 'wt-base');
+    const wt = makeWorktree(base, 'issue-4242-sid-1-2');
+    const marker = path.join(wt, '.git', 'minspec-held');
+    fs.writeFileSync(marker, `2026-11-27T00:00:00Z ${markerReason}\n`);
+    const bin = path.join(dir, 'bin');
+    fs.mkdirSync(bin);
+    const title = 'Fix the thing';
+    const body = 'The thing is broken. Please fix it.';
+    fs.writeFileSync(
+      path.join(dir, 'issue.json'),
+      JSON.stringify({ title, body, labels: labels.map((name) => ({ name })) }),
+    );
+    fs.writeFileSync(path.join(dir, 'provenance.json'), provenanceAnswer({ title, body }));
+    fs.writeFileSync(
+      path.join(bin, 'gh'),
+      `#!/usr/bin/env bash
+case "\${2:-}" in
+  view) cat "${dir}/issue.json" ;;
+  graphql) cat "${dir}/provenance.json" ;;
+esac
+exit 0
+`,
+      { mode: 0o755 },
+    );
+    const verdict = [
+      'TRIAGE_VERDICT_BEGIN',
+      'decision: agent-ready',
+      'role: dev',
+      `tier: ${tier}`,
+      'human_only: no',
+      'rationale: fix it',
+      'TRIAGE_VERDICT_END',
+    ].join('\\n');
+    fs.writeFileSync(path.join(bin, 'claude'), `#!/usr/bin/env bash\nprintf '${verdict}\\n'\n`, { mode: 0o755 });
+    const r = spawnSync('bash', [TRIAGE, '4242'], {
+      encoding: 'utf-8',
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, MINSPEC_LEASE_WORKTREE_BASE: base },
+    });
+    expect(r.status, r.stderr).toBe(0);
+    return fs.existsSync(marker);
+  }
+
+  it.each(['T2', 'T3'])('clears a runtime-hold marker (%s verdict)', (tier) => {
+    expect(retriage('specify-only scope hold', ['needs-human-review'], tier)).toBe(false);
+  });
+
+  it('keeps an egress-quarantine marker, with or without the quarantine label', () => {
+    expect(retriage('egress guard quarantine', ['needs-human-review'])).toBe(true);
+    expect(retriage('specify-only scope hold', ['agent-quarantined'])).toBe(true);
   });
 });

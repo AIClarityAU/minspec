@@ -519,21 +519,28 @@ if [[ "${1:-}" == "--trusted-comment-bodies" ]]; then
   exit 0
 fi
 
-# ── Clear the #4169 `minspec-held` markers for one issue (human approval path) ──
-# approve-issue.sh calls this after a human lifts a hold, so the local second witness
-# does not re-hold an issue the human just released. Prints each marker removed; exits
+# ── Clear the #4169 `minspec-held` markers for one issue (release paths) ──
+# approve-issue.sh (after a human lifts a hold) and triage-inbox.sh (after a
+# dispatchable re-triage) call this, so the local second witness
+# does not re-hold a released issue. Prints each marker removed; exits
 # 1 (loudly) if a marker cannot be removed — a lingering marker keeps refusing, so the
 # failure is never silent. The issue number must be numeric: it is spliced into a path.
 if [[ "${1:-}" == "--clear-held" ]]; then
   shift
   c_issue="${1:-}"
-  [[ "$c_issue" =~ ^[0-9]+$ ]] || { echo "usage: --clear-held <issue-number>" >&2; exit 2; }
+  # --keep-quarantine (re-triage, not a human approval): leave egress-quarantine markers.
+  c_keep="${2:-}"
+  [[ "$c_issue" =~ ^[0-9]+$ ]] || { echo "usage: --clear-held <issue-number> [--keep-quarantine]" >&2; exit 2; }
   c_base="${MINSPEC_LEASE_WORKTREE_BASE:-/tmp/minspec-agent}"
   c_rc=0
   for c_wt in "${c_base}/issue-${c_issue}" "${c_base}/issue-${c_issue}"-*; do
     [[ -e "$c_wt/.git" ]] || continue
     c_gd="$(git -C "$c_wt" rev-parse --absolute-git-dir 2>/dev/null)" || continue  # swallow-ok: an unresolvable git dir carries no readable marker, so there is nothing to clear
     [[ -n "$c_gd" && -e "$c_gd/minspec-held" ]] || continue
+    if [[ "$c_keep" == "--keep-quarantine" ]] && grep -q 'egress guard quarantine' "$c_gd/minspec-held"; then
+      echo "kept $c_gd/minspec-held (quarantine)"
+      continue
+    fi
     if rm -f "$c_gd/minspec-held"; then
       echo "cleared $c_gd/minspec-held"
     else
