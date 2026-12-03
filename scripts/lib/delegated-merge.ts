@@ -77,6 +77,7 @@ import {
 } from './autonomy';
 import { frontmatterField, isReviewCommentUrl, reviewCommentPr } from './approval-actor';
 import {
+  applyRepositoryReviewer,
   authorIdentity,
   gatherReviewEvidence,
   judgeHeadReviewPass,
@@ -728,6 +729,8 @@ export function realMergeDeps(repoRoot: string): MergeDeps {
 if (/(^|[\\/])delegated-merge\.ts$/.test(process.argv[1] ?? '')) {
   let code = 1;
   try {
+    // Before any judgement reads the reviewer (#4175).
+    applyRepositoryReviewer();
     const opts = parseMergeArgs(process.argv.slice(2), process.cwd());
     if (typeof opts === 'string') {
       console.log(JSON.stringify({ arm: false, reason: 'cli-usage', detail: opts }));
