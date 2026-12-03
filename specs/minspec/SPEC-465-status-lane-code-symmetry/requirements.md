@@ -26,9 +26,9 @@ audit's numbers). State at spec time, read from the code:
 
 | Hole | Audit claim | Observed now |
 |---|---|---|
-| H1 claim gate | `'implementing'` satisfies an "implemented/done/built/shipped" claim | Still true: `SPEC_DONE_OK = new Set(['implementing','done'])`, `spec-validator.ts:1692`, consumed at `:1773`. |
+| H1 claim gate | `'implementing'` satisfies an "implemented/done/built/shipped" claim | Still true: `SPEC_DONE_OK = new Set(['implementing','done'])`, `spec-validator.ts:1956`, consumed by the `scan(SPEC_CLAIM_RE, SPEC_DONE_VERBS, SPEC_DONE_OK)` call at `:2037` (lines at `main` 43d90b4d; re-locate by symbol, line numbers drift). |
 | H1 precondition | Approve mints `implementing` with zero code | Partly addressed: SPEC-064 / DR-069 introduced `planning` for approved-but-unbuilt. Whether `implementing` can still be reached with zero code is **to be measured**. |
-| H2 forward | `implementing` specs with zero discoverable code | Partly addressed: `implement.claimed-without-evidence` (#1751, `spec-validator.ts:1097`) checks declared `implements:` paths once `phases.implement` is active/done. It needs `pathExists` and a declared `implements:`. Corpus count **to be measured**. |
+| H2 forward | `implementing` specs with zero discoverable code | Partly addressed: `implement.claimed-without-evidence` (#1751, `validateImplementEvidence`, `spec-validator.ts:1095`, rule id at `:1120`, lines at `main` 43d90b4d) checks declared `implements:` paths once `phases.implement` is active/done. It needs `pathExists` and a declared `implements:`. Corpus count **to be measured**. |
 | H2 reverse | Code merged and running while spec reads `specifying` (SPEC-024) | SPEC-024 now reads `implementing` with a body note that it was never approved; the derived status floors at `specifying`. The *record* is still inconsistent. No rule detects "owned code exists on main, spec unapproved". |
 | H3 | `done` requires no checked ACs | Unchanged: the validator checks only that an acceptance section exists. |
 
