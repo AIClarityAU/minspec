@@ -75,9 +75,10 @@ function setupPrimary(root: string): { origin: string; primary: string } {
   return { origin, primary };
 }
 
-function run(primary: string): { status: number | null; out: string } {
+function run(primary: string, env: Record<string, string> = {}): { status: number | null; out: string } {
   const r = spawnSync('bash', [path.join(primary, 'scripts', 'check-primaries-clean.sh')], {
     encoding: 'utf-8',
+    env: { ...process.env, ...env },
   });
   return { status: r.status, out: `${r.stdout || ''}${r.stderr || ''}` };
 }
@@ -306,11 +307,70 @@ describe('check-primaries-clean.sh: untracked DIRECTORY classification (#1650)',
     }
   });
 
-  // chmod 000 is a no-op for root, so these assert only when the OS enforces it.
-  const enforcesChmod = process.getuid?.() !== 0;
-  const itPerm = enforcesChmod ? it : it.skip;
+  it('leaves no temp file behind when a directory holds a file absent at the ref', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-primaries-dir-leak-'));
+    try {
+      const { origin, primary } = setupPrimary(root);
+      landOnMain(root, origin, primary, FILES);
+      writeLocal(primary, { ...FILES, 'newdir/extra.json': 'new\n' });
+      const tmp = path.join(root, 'tmp');
+      fs.mkdirSync(tmp);
+      const { out } = run(primary, { TMPDIR: tmp });
+      expect(out).toMatch(/ORPHAN\s+newdir\//);
+      expect(fs.readdirSync(tmp)).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 
-  itPerm('a directory with an unreadable SUBDIRECTORY is UNKNOWN, not REDUNDANT', () => {
+  it('a failed mktemp reports UNKNOWN and exits non-zero, never OK', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-primaries-mktemp-'));
+    try {
+      const { primary } = setupPrimary(root);
+      const { status, out } = run(primary, { TMPDIR: path.join(root, 'missing') });
+      expect(out).toMatch(/WARN\s+myrepo.*UNKNOWN: cannot create a temp file/);
+      expect(out).not.toMatch(/OK\s+myrepo/);
+      expect(status).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('reads the unreadable-directory warning even when git would translate it', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-primaries-locale-'));
+    try {
+      const { primary } = setupPrimary(root);
+      // A git shim that, like a translated git, words the status warning in
+      // English only under LC_ALL=C. Everything else goes to the real git.
+      const realGit = execFileSync('bash', ['-c', 'command -v git'], { encoding: 'utf-8' }).trim();
+      const bin = path.join(root, 'bin');
+      fs.mkdirSync(bin);
+      fs.writeFileSync(
+        path.join(bin, 'git'),
+        `#!/usr/bin/env bash
+if [ "$3" = status ]; then
+  if [ "\${LC_ALL:-}" = C ]; then
+    echo "warning: could not open directory 'locked/': Permission denied" >&2
+  else
+    echo "avertissement : impossible d'ouvrir le répertoire 'locked/'" >&2
+  fi
+fi
+exec "${realGit}" "$@"
+`,
+        { mode: 0o755 },
+      );
+      const { status, out } = run(primary, { PATH: `${bin}:${process.env.PATH}`, LC_ALL: 'fr_FR.UTF-8' });
+      expect(out).toMatch(/UNKNOWN\s+locked\//);
+      expect(status).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // chmod 000 is a no-op for root, so a root-run job never exercises these two.
+  const isRoot = process.getuid?.() === 0;
+
+  it.skipIf(isRoot)('a directory with an unreadable SUBDIRECTORY is UNKNOWN, not REDUNDANT', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-primaries-dir-sub-'));
     const locked = path.join(root, 'myrepo', 'newdir', 'sub');
     try {
@@ -328,7 +388,7 @@ describe('check-primaries-clean.sh: untracked DIRECTORY classification (#1650)',
     }
   });
 
-  itPerm('an unreadable TOP-LEVEL directory is UNKNOWN, not REDUNDANT', () => {
+  it.skipIf(isRoot)('an unreadable TOP-LEVEL directory is UNKNOWN, not REDUNDANT', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-primaries-dir-top-'));
     const locked = path.join(root, 'myrepo', 'newdir');
     try {

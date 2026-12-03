@@ -166,7 +166,8 @@ compare_with_ref() {
       if [ ! -f "$f" ] || [ -L "$f" ]; then
         saw_unknown=1; CMP_WHY="non-regular entry $rel"; continue
       fi
-      want="$(git -C "$repo" rev-parse -q --verify "$ref:$rel" 2>/dev/null)" || return 1
+      # break, not return: the listing file must still be removed below.
+      want="$(git -C "$repo" rev-parse -q --verify "$ref:$rel" 2>/dev/null)" || { rc=1; break; }
       got="$(git -C "$repo" hash-object --no-filters -- "$f" 2>/dev/null)" \
         || { saw_unknown=1; CMP_WHY="cannot read $rel"; continue; }
       [ "$want" = "$got" ] || rc=1
@@ -247,7 +248,12 @@ for repo in "${REPOS[@]}"; do
   # git omits an untracked directory it cannot open from the listing and says so
   # only on stderr; discarding that made an unreadable directory vanish and the
   # checkout read "clean". Keep stderr and surface each such directory as UNKNOWN.
-  status_err="$(mktemp)" || status_err=/dev/null
+  # Without somewhere to keep it the checkout cannot be called clean: say so.
+  if ! status_err="$(mktemp)"; then
+    warn "WARN  $name — UNKNOWN: cannot create a temp file for git warnings; not inspected."
+    overall=1
+    continue
+  fi
   while IFS= read -r -d '' entry; do
     code="${entry:0:2}"; p="${entry:3}"
     case "$code" in R*|C*) IFS= read -r -d '' _src ;; esac
@@ -274,7 +280,8 @@ for repo in "${REPOS[@]}"; do
         redundant+=("$p")
       fi
     fi
-  done < <(git -C "$repo" status --porcelain -z 2>"$status_err")
+  # LC_ALL=C: the warning matched below is translated under other locales.
+  done < <(LC_ALL=C git -C "$repo" status --porcelain -z 2>"$status_err")
   while IFS= read -r line; do
     case "$line" in
       "warning: could not open directory '"*)
@@ -283,7 +290,7 @@ for repo in "${REPOS[@]}"; do
         ;;
     esac
   done <"$status_err"
-  [ "$status_err" = /dev/null ] || rm -f "$status_err"
+  rm -f "$status_err"
 
   if [ "${#orphans[@]}" -eq 0 ] && [ "${#unknowns[@]}" -eq 0 ] && [ "${#redundant[@]}" -eq 0 ] && [ "${#landed_paths[@]}" -eq 0 ] \
      && [ "$behind" = "0" ] && [ "$ahead" = "0" ]; then
