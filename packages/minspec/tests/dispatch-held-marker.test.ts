@@ -143,6 +143,48 @@ describe('dispatch-ready-check.sh --clear-held (#4169 release path)', () => {
   });
 });
 
+describe('approve-issue.sh does not launder a quarantine whose label write failed (#4169)', () => {
+  /** The real release block of approve-issue.sh, through its closing message. */
+  function approveRelease(markerReason: string, labels: string[]) {
+    const base = tmp();
+    const wt = makeWorktree(base, 'issue-4242-sid-1-2');
+    const marker = path.join(wt, '.git', 'minspec-held');
+    fs.writeFileSync(marker, `2026-11-27T00:00:00Z ${markerReason}\n`);
+    const src = fs.readFileSync(path.resolve(__dirname, '../../../scripts/approve-issue.sh'), 'utf-8');
+    const start = src.indexOf('# #4169:');
+    expect(start).toBeGreaterThan(-1);
+    const r = spawnSync('bash', ['-c', `set -euo pipefail\n${src.slice(start)}`], {
+      encoding: 'utf-8',
+      env: {
+        ...process.env,
+        MINSPEC_LEASE_WORKTREE_BASE: base,
+        READY_CHECK: GATE,
+        CURRENT_LABELS: labels.join('\n'),
+        ISSUE: '4242',
+        APPROVER: 'someone',
+        V_HOLD: 'review',
+      },
+    });
+    expect(r.status, r.stderr).toBe(0);
+    return { base, marker, out: r.stdout, err: r.stderr };
+  }
+
+  it('keeps the quarantine marker when the agent-quarantined label never landed, and says so', () => {
+    const r = approveRelease('egress guard quarantine', ['agent-ready']);
+    expect(fs.existsSync(r.marker)).toBe(true);
+    expect(gate(r.base, '4242').out).toContain('[held]');
+    expect(r.err).toContain('NOT dispatchable');
+    expect(r.err).toContain(r.marker);
+    expect(r.out).not.toContain('It is now dispatchable');
+  });
+
+  it('still releases an ordinary hold', () => {
+    const r = approveRelease('workflow-push hold', ['needs-human-review']);
+    expect(fs.existsSync(r.marker)).toBe(false);
+    expect(r.out).toContain('It is now dispatchable');
+  });
+});
+
 describe('triage-inbox.sh releases the marker on a dispatchable re-triage (#4169)', () => {
   function retriage(markerReason: string, labels: string[], tier = 'T2'): boolean {
     const dir = tmp();

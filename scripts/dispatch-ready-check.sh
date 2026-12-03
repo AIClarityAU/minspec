@@ -528,7 +528,7 @@ fi
 if [[ "${1:-}" == "--clear-held" ]]; then
   shift
   c_issue="${1:-}"
-  # --keep-quarantine (re-triage, not a human approval): leave egress-quarantine markers.
+  # --keep-quarantine (both release paths pass it): leave egress-quarantine markers.
   c_keep="${2:-}"
   [[ "$c_issue" =~ ^[0-9]+$ ]] || { echo "usage: --clear-held <issue-number> [--keep-quarantine]" >&2; exit 2; }
   c_base="${MINSPEC_LEASE_WORKTREE_BASE:-/tmp/minspec-agent}"
