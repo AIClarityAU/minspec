@@ -25,6 +25,7 @@ import {
 } from '../lib/approval';
 import { sidecarPath, writeRecord } from '../lib/approval-store';
 import { scopeIndexToDr } from '../lib/dr-index-scope';
+import { showedOptInRefusal } from './opt-in-refusal';
 
 function decisionsDirOverride(): { decisionsDir: string } | undefined {
   const decisionsDir = vscode.workspace
@@ -120,6 +121,7 @@ export async function createAdrCommand(): Promise<void> {
       `MinSpec: Created ${adr.id} — ${adr.title}. ${ADR_FILTER_HINT}`,
     );
   } catch (err) {
+    if (showedOptInRefusal(err)) return;
     const message = err instanceof Error ? err.message : String(err);
     vscode.window.showErrorMessage(`MinSpec: Failed to create ADR — ${message}`);
   }
@@ -262,6 +264,9 @@ async function applyStatus(
     // Pre-MinSpec DRs have no frontmatter. `setAdrStatus` will synthesize one,
     // but that mutates the file beyond a one-line status flip — so offer it
     // first rather than silently rewriting a hand-authored doc (#201).
+    // SPEC-095 FR-6: a record that opens with `---` but whose block cannot be read is NOT
+    // "no frontmatter": `adrHasFrontmatter` throws for it, so the catch below shows the
+    // error (naming the file) before any write, and no offer to add a second block.
     if (!adrHasFrontmatter(filePath)) {
       const ADD = 'Add Frontmatter';
       const choice = await vscode.window.showWarningMessage(
@@ -434,6 +439,7 @@ export async function regenerateDrIndexCommand(): Promise<void> {
       `MinSpec: Regenerated DR INDEX (${result.count} decision${result.count === 1 ? '' : 's'}).`,
     );
   } catch (err) {
+    if (showedOptInRefusal(err)) return;
     const message = err instanceof Error ? err.message : String(err);
     vscode.window.showErrorMessage(`MinSpec: Failed to regenerate DR INDEX — ${message}`);
   }
@@ -491,8 +497,10 @@ export async function promptAdrOnT4Classification(taskTitle?: string): Promise<b
       `MinSpec: Created ${adr.id} — ${adr.title}`,
     );
     return true;
-  } catch {
-    vscode.window.showErrorMessage('MinSpec: Failed to create ADR.');
+  } catch (err) {
+    if (showedOptInRefusal(err)) return false;
+    const message = err instanceof Error ? err.message : String(err);
+    vscode.window.showErrorMessage(`MinSpec: Failed to create ADR — ${message}`);
     return false;
   }
 }

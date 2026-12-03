@@ -7,10 +7,10 @@ type: tasks
 # requirements.md — so this doc omits it. (SPEC-042 is T3.)
 # Mirrors requirements.md's status. This doc has NO approval record of its own — only
 # requirements.md is signed — so the field is descriptive, never a seal; read the sidecar for
-# the real state. Kept ONLY because spec-validator.ts:525 marks `status` required
-# UNCONDITIONALLY (unlike `tier`:529, which is requiredWhen: isPrimarySpec). Dropping it here
-# is the right end-state (#972) but needs that schema change first — a code fix, not a doc edit.
-status: specifying
+# the real state. Kept because spec-validator.ts's field schema marks `status` required
+# UNCONDITIONALLY (unlike `tier`, which is requiredWhen: isPrimarySpec), and SPEC-212 keeps
+# `status` on every file of a spec-set. Rule 31 (#972) warns when it lags requirements.md.
+status: planning
 product: minspec
 epic: EPIC-003
 relates_to: [SPEC-018, SPEC-037, DR-056]
@@ -157,7 +157,7 @@ AC-3, AC-4, AC-7, AC-8 pass; every Recommended switch reads/writes its real sett
 
 ## Slice 3 — identity + per-action buttons + seed — PENDING
 
-Covers **FR-5, FR-8, FR-11, FR-12, FR-16, FR-17, FR-14**, **INV-1, INV-4**.
+Covers **FR-5, FR-8, FR-11, FR-16, FR-17, FR-14**, **INV-1, INV-4**.
 This is the only slice that introduces an external read — every one of them is a click.
 
 ### T0 — Invariants (first)
@@ -166,7 +166,7 @@ This is the only slice that introduces an external read — every one of them is
       row's first render; before that click the row shows the offline value with zero
       network; on an air-gapped host (spawn fails / `gh` absent) the page renders without
       hanging and the offline value stands.
-- [ ] `getting-started.test.ts` — **INV-4 / AC-5**: entering a valid email writes
+- [x] `getting-started.test.ts` — **INV-4 / AC-5**: entering a valid email writes
       **neither** `minspec.approverEmail` (no `getConfiguration('minspec').update` call for
       that key) **nor any approval record**; an invalid string shows a format error; the
       **"Open in Settings"** click runs `workbench.action.openSettings` with
@@ -183,9 +183,6 @@ This is the only slice that introduces an external read — every one of them is
       `minspec.backfillEpics`, `minspec.initRefresh`, and the GitHub-PR-extension install
       path each fire **zero** times on render, and exactly once on their button click.
       AC-13 explicitly fails an implementation that **omits** the Install button.
-- [ ] `getting-started.test.ts` — **AC-10 (FR-12)**: the page never writes
-      `minspec.scroogellmNudge.enabled = false` (asserted over every interaction, not just
-      the Scrooge row) and renders it **on** with no off-control.
 
 ### T1 — Contract
 - [x] `onboarding-settings.test.ts` — `ApproverIdentity`: `value` is the offline
@@ -196,7 +193,7 @@ This is the only slice that introduces an external read — every one of them is
 ### Implementation
 - [x] `onboarding-settings.ts` — `ApproverIdentity` compute (offline seed + format check;
       divergence computable only post-verify).
-- [ ] `getting-started-webview.ts` — the approver email field (offline seed, editable, not
+- [x] `getting-started-webview.ts` — the approver email field (offline seed, editable, not
       hard-locked, validated but **never saved** by the page), the **"Open in Settings"**
       button (opens VS Code Settings at `minspec.approverEmail`; FR-5), the click-gated **Verify against GitHub** action (best-effort
       `gh api user` shell-out — D4), and the **non-blocking amber** divergence line
@@ -214,15 +211,14 @@ This is the only slice that introduces an external read — every one of them is
       on click only (FR-17). **No new install logic.**
 - [ ] `getting-started-webview.ts` — the coverage number field bound to
       `minspec.coverage.minimumPercentage`, helper copy **verbatim from**
-      [package.json:528](../../../packages/minspec/package.json#L528) (FR-11 / AC-9); and
-      the Scrooge nudge row rendered **on** with no off-control (FR-12).
+      [package.json:528](../../../packages/minspec/package.json#L528) (FR-11 / AC-9).
 - [x] `packages/minspec/src/commands/init.ts` (**affects — reuse only**) — expose/reuse the
       existing install + refresh entry points for the buttons. No new network capability
       beyond the click-gated `gh api user` read named in D4.
 
 ### Done when
-AC-5, AC-6, AC-9, AC-10, AC-12, AC-13, AC-14 pass; the page is feature-complete against
-requirements FR-1..FR-17 with every external action click-gated.
+AC-5, AC-6, AC-9, AC-12, AC-13, AC-14 pass; the page is feature-complete against
+requirements FR-1..FR-17 (FR-12 dropped, #2361) with every external action click-gated.
 
 ---
 

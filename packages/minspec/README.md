@@ -52,6 +52,7 @@ These checks write nothing to GitHub.
 | **MinSpec: Push docs via lane**, after you confirm the dialog that names the push | `gh auth status`, `git fetch`, `git push`, then `gh pr create` |
 | **MinSpec: Backfill Epics (AI-assisted)**, when you choose the AI pass, or accept MinSpec's offer to backfill (its text says it is AI-enhanced if Claude Code is installed, and what the AI pass sends) | `claude -p`, which sends the ids and titles of your specs, decisions and epics, and the first paragraph of each spec or decision that has no epic yet, to the model provider your `claude` command is set up with. The heuristic pass is offline |
 | **Create ruleset** or **Add checks**, on the offer that can follow the two checks above | `gh api`, to create or update a branch ruleset on this repository |
+| **Verify against GitHub**, on the approver email row of **MinSpec: Getting Started** | `gh api user`, to read the account `gh` is signed in as and compare it with the email shown. It writes nothing, on GitHub or in your settings |
 
 ### Runs when a setting allows it
 
@@ -124,6 +125,8 @@ After writing the files, Initialize asks for a minimum test-coverage figure, may
 | `.minspec/calibration.json` | A log of your tier overrides, so raising a tier is never silent | Yes |
 | `.minspec/preferences.json` | Your answers to MinSpec's setup prompts | Yes |
 | `.minspec/sessions/`, `.minspec/queue/` | A small heartbeat file per open window, and queued phase-advance requests | Yes |
+
+**Line endings.** Files that MinSpec creates are written with LF line endings on every operating system, and so is the JSON it rewrites, such as approval records, `.minspec/config.json` and `.claude/settings.json`. The exception is moving specs to another layout, which keeps each spec's own line endings. Where Git has `core.autocrlf=true`, which is usual on Windows, `git add` accepts such a file and may warn that LF will be replaced by CRLF. If you have also set `core.safecrlf=true`, `git add` refuses it (`fatal: LF would be replaced by CRLF`), so committing a new spec, decision record or epic fails, as does MinSpec's own commit of an approval that includes such a file. To get a warning instead, run `git config core.safecrlf warn` in that repository, or convert the file to CRLF before adding it. Files pinned to LF by the `.gitattributes` block above are not affected.
 
 Accepting the "Refresh" toast later merges template updates with your edits via section-level hashing. Sections you modified are preserved. Unmodified sections get the latest template content. New template sections are appended. No AI tool is required — your specs are plain markdown files that any tool (or no tool) can read.
 
@@ -217,6 +220,7 @@ All settings are under the `minspec.*` namespace in VS Code Settings.
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
+| `minspec.defaultProject` | `string` | `""` | Multi-root workspaces: workspace folder name (or absolute path) commands target when the active editor is not inside any folder. Empty reuses the last project you picked, else prompts |
 | `minspec.specsDir` | `string` | `"specs"` | Directory for spec files, relative to workspace root |
 | `minspec.decisionsDir` | `string` | `"docs/decisions"` | Directory for Architecture Decision Records, relative to workspace root |
 | `minspec.specsLayout` | `"flat"` or `"spec-kit"` | `"flat"` | One file per spec, or one folder per spec with separate `spec.md`, `plan.md` and `tasks.md` (strict Spec Kit layout) |
@@ -245,6 +249,7 @@ Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and type "MinSpec" to 
 | `Alt+A` | **MinSpec: Approve/Accept Active** |
 | `Alt+N` | **MinSpec: Go to Next Review Task** |
 | `Ctrl+K Ctrl+P` (`Cmd+K Cmd+P` on macOS) | **MinSpec: Push docs via lane** |
+| `Ctrl+K Ctrl+Y` (`Cmd+K Cmd+Y` on macOS) | **MinSpec: View Queued Phase-Advance Requests** |
 
 ### Setup and generated files
 
@@ -254,6 +259,7 @@ Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and type "MinSpec" to 
 | **MinSpec: Refresh Harness Files** | Merge the installed version's templates into the generated files, keeping your edits |
 | **MinSpec: Getting Started** | Open the onboarding checklist page, which walks through setting MinSpec up in the current project |
 | **MinSpec: Commit Harness Refresh** | Offer again to commit generated files that are still uncommitted |
+| **MinSpec: View Queued Phase-Advance Requests** | List the requests waiting in `.minspec/queue/` and open the spec one is about. A status bar item shows the count whenever any are waiting |
 | **MinSpec: Tidy Checkout (discard redundant copies)** | List changed files that are identical to the default branch, and discard them after you confirm |
 | **MinSpec: Migrate Spec Layout (Flat ↔ Spec Kit)** | Convert specs between one file per spec and one folder per spec |
 | **MinSpec: Generate Example Spec** | Create a sample spec file for demo and learning purposes |
