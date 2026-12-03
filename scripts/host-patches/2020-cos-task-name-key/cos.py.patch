@@ -1,0 +1,111 @@
+--- a/cos.py
++++ b/cos.py
+@@ -18,6 +18,7 @@
+                old row - 8 of 20 sessionIds were duplicated when measured.
+ """
+ import json, os, sys, glob, time, argparse, subprocess, hashlib, fcntl, errno, re
++import unicodedata
+ import collections, threading
+ from datetime import datetime, timezone
+ 
+@@ -1321,7 +1322,7 @@
+     #     not quieter - the dedup that suppresses repeated findings is exactly what let
+     #     GIT-DIRTY fire 7x over three days with nothing ever done about it.
+     for name, t in overdue_tasks():
+-        st_ = read_state().get("tasks", {}).get(name, {})
++        st_ = t
+         age = time.time() - (st_.get("last_done") or 0)
+         # ESCALATION BUCKET, not elapsed hours. The key used to be `int(age//3600)`, so
+         # its sha changed EVERY HOUR and `fired` could never suppress it - a hard-coded
+@@ -3643,6 +3644,41 @@
+     return 1 if truncated else 0
+ 
+ 
++def task_key(name):
++    """The key a standing-task name is stored under (#2020).
++
++    Names that differ only in leading, trailing or repeated whitespace, or in invisible
++    control/format characters, print as the same row, so they are one task.
++    """
++    kept = "".join(c for c in name if c.isspace() or unicodedata.category(c)[0] != "C")
++    return " ".join(kept.split())
++
++
++def load_tasks():
++    """The standing tasks, keyed by task_key.
++
++    Rows written before the key was enforced are folded together without dropping anything
++    a reader relies on: shortest period, newest discharge, earliest creation, every
++    distinct note. The fold is stored by the next `task` write.
++    """
++    out = {}
++    for name, t in sorted((read_state().get("tasks") or {}).items()):
++        key = task_key(name)
++        if key not in out:
++            out[key] = dict(t)
++            continue
++        kept = out[key]
++        kept["every_h"] = min(kept.get("every_h", 24), t.get("every_h", 24))
++        kept["last_done"] = max(kept.get("last_done") or 0, t.get("last_done") or 0)
++        added = [a for a in (kept.get("added"), t.get("added")) if a]
++        if added:
++            kept["added"] = min(added)
++        note, other = kept.get("note") or "", t.get("note") or ""
++        if other and other not in note.split("\n---\n"):
++            kept["note"] = f"{note}\n---\n{other}" if note else other
++    return out
++
++
+ def cmd_task(args):
+     """Standing tasks — findings that RECUR and must not be re-derived each tick.
+ 
+@@ -3654,8 +3690,19 @@
+     A task is due when `last_done` is older than `every_h`. `tick` surfaces overdue ones,
+     so a standing chore cannot decay into background noise.
+     """
+-    st = read_state()
+-    tasks = dict(st.get("tasks") or {})
++    for opt in ("add", "done", "remove"):
++        raw = getattr(args, opt)
++        if raw:
++            if not task_key(raw):
++                print(f"  --{opt}: a task name needs at least one visible character")
++                return 2
++            setattr(args, opt, task_key(raw))
++    stored = read_state().get("tasks") or {}
++    tasks = load_tasks()
++    folded = len(stored) - len(tasks)
++    if folded:
++        write_state({"tasks": tasks})
++        print(f"  folded {folded} duplicate task row(s) into the row of the same name")
+     now = int(time.time())
+     if args.add:
+         # PRESERVE last_done when the name already exists. It used to overwrite the whole
+@@ -3685,12 +3732,14 @@
+     if not tasks:
+         print("  no standing tasks")
+         return 0
+-    print(f"{'TASK':<26}{'EVERY':>7}{'LAST DONE':>12}   STATE")
++    # Full names: cutting them at 24 made distinct tasks print as identical rows (#2020).
++    width = max([24] + [len(n) for n in tasks])
++    print(f"{'TASK':<{width + 2}}{'EVERY':>7}{'LAST DONE':>12}   STATE")
+     for name, t in sorted(tasks.items()):
+         age = now - (t.get("last_done") or 0)
+         due = age > t.get("every_h", 24) * 3600
+         last = "never" if not t.get("last_done") else fmt_age(age) + " ago"
+-        print(f"  {name[:24]:<24}{t.get('every_h'):>6}h{last:>12}   "
++        print(f"  {name:<{width}}{t.get('every_h'):>6}h{last:>12}   "
+               f"{'OVERDUE' if due else 'ok'}")
+         if t.get("note"):
+             print(f"      {t['note'][:90]}")
+@@ -3698,9 +3747,8 @@
+ 
+ 
+ def overdue_tasks():
+-    st = read_state()
+     now = time.time()
+-    return [(n, t) for n, t in (st.get("tasks") or {}).items()
++    return [(n, t) for n, t in load_tasks().items()
+             if (now - (t.get("last_done") or 0)) > t.get("every_h", 24) * 3600]
+ 
+ 

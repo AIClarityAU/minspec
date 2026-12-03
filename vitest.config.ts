@@ -30,6 +30,11 @@ export default defineConfig({
     // Pins the GitHub credential state so a run does not depend on whether the
     // machine happens to hold the App key. See vitest.setup.ts (#1355).
     setupFiles: ['./vitest.setup.ts'],
+    // The alias above covers only vitest's own module graph. Test files that spawn
+    // tsx/node children resolve `@aiclarity/shared` through `out/index.js`, so build
+    // it (when missing or stale) once, before any worker starts — however vitest was
+    // launched, not just via `npm test`'s pretest (#445).
+    globalSetup: ['./scripts/ensure-shared-built.mjs'],
     coverage: {
       provider: 'v8',
       // Report coverage even when a test fails. Vitest defaults this to FALSE, and

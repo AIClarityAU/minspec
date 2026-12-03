@@ -102,7 +102,7 @@
 # label-as-authority hole this file exists to close.
 #
 # Usage:
-#   dispatch-ready-check.sh <state> <labels-csv> <verdict-source-file> <body-file>
+#   dispatch-ready-check.sh <state> <labels-csv> <verdict-source-file> <body-file> [issue-number]
 #     <state>               the issue's CURRENT state from `gh issue view --json state`
 #                           (OPEN | CLOSED, case-insensitive).
 #     <labels-csv>          the issue's CURRENT labels, comma-separated (label NAMES).
@@ -115,6 +115,8 @@
 #                           inside a later comment cannot.
 #     <body-file>           a file holding the issue body AS COMPOSED FOR TRIAGE
 #                           ("# " + title + "\n\n" + body), used to recompute bodyHash.
+#     [issue-number]        optional. When given, the issue's declared blockers are read
+#                           and an open one refuses it [blocked] (#3326).
 #
 #   dispatch-ready-check.sh --render-record <decision> <role> <tier> <human_only> <hold> [verdictAt]
 #     Issue body on stdin. Prints the comment-embeddable verdict record. This is the
@@ -304,6 +306,18 @@ _newest_record_impl() {
     END { printf "%s", best }
   ' 2>/dev/null
 }
+
+# The countermanding labels: any one of them on an issue refuses dispatch, whatever ready
+# label it also wears (the check itself is further down, with the history of why each is
+# here). ONE list, published by `--countermand-labels` so the drain can leave such an issue
+# out of the queue it offers rather than offering it and being refused every cycle (#2645).
+# A copy in the drain would drift the way the duplicate predicates in #1305/#1307 did.
+COUNTERMAND_LABELS=(needs-review needs-info needs-human-review agent-quarantined agent-done agent-escalated agent-crashed)
+
+if [[ "${1:-}" == "--countermand-labels" ]]; then
+  printf '%s\n' "${COUNTERMAND_LABELS[@]}"
+  exit 0
+fi
 
 # Exposed so the credentialed approval front ends select a record with THIS code
 # rather than each carrying its own "take the last one" awk — which is exactly how
@@ -505,6 +519,38 @@ if [[ "${1:-}" == "--trusted-comment-bodies" ]]; then
   exit 0
 fi
 
+# ── Clear the #4169 `minspec-held` markers for one issue (release paths) ──
+# approve-issue.sh (after a human lifts a hold) and triage-inbox.sh (after a
+# dispatchable re-triage) call this, so the local second witness
+# does not re-hold a released issue. Prints each marker removed; exits
+# 1 (loudly) if a marker cannot be removed — a lingering marker keeps refusing, so the
+# failure is never silent. The issue number must be numeric: it is spliced into a path.
+if [[ "${1:-}" == "--clear-held" ]]; then
+  shift
+  c_issue="${1:-}"
+  # --keep-quarantine (both release paths pass it): leave egress-quarantine markers.
+  c_keep="${2:-}"
+  [[ "$c_issue" =~ ^[0-9]+$ ]] || { echo "usage: --clear-held <issue-number> [--keep-quarantine]" >&2; exit 2; }
+  c_base="${MINSPEC_LEASE_WORKTREE_BASE:-/tmp/minspec-agent}"
+  c_rc=0
+  for c_wt in "${c_base}/issue-${c_issue}" "${c_base}/issue-${c_issue}"-*; do
+    [[ -e "$c_wt/.git" ]] || continue
+    c_gd="$(git -C "$c_wt" rev-parse --absolute-git-dir 2>/dev/null)" || continue  # swallow-ok: an unresolvable git dir carries no readable marker, so there is nothing to clear
+    [[ -n "$c_gd" && -e "$c_gd/minspec-held" ]] || continue
+    if [[ "$c_keep" == "--keep-quarantine" ]] && grep -q 'egress guard quarantine' "$c_gd/minspec-held"; then
+      echo "kept $c_gd/minspec-held (quarantine)"
+      continue
+    fi
+    if rm -f "$c_gd/minspec-held"; then
+      echo "cleared $c_gd/minspec-held"
+    else
+      echo "ERROR: could not remove $c_gd/minspec-held — dispatch will keep refusing #${c_issue} [held]" >&2
+      c_rc=1
+    fi
+  done
+  exit "$c_rc"
+fi
+
 # ── PURE PREDICATE: may a human approval lift this hold? (#1084) ──────────────
 # Exported as its own entry point so the credentialed writer (approve-issue.sh) and
 # the reader below decide by the SAME code, and so the policy is unit-testable
@@ -623,6 +669,7 @@ STATE="${1:?usage: dispatch-ready-check.sh <state> <labels-csv> <verdict-source-
 LABELS_CSV="${2-}"      # optional: an issue may have zero labels
 VERDICT_SRC="${3-}"     # REQUIRED: absence is itself a refusal (fail closed)
 BODY_FILE="${4-}"       # REQUIRED: needed to recompute bodyHash
+BLOCKER_ISSUE="${5-}"   # OPTIONAL (#3326): issue number; when given, open declared blockers are a HOLD
 
 # Normalise state; gh emits OPEN | CLOSED.
 state_uc="$(printf '%s' "$STATE" | tr '[:lower:]' '[:upper:]' | tr -d '[:space:]')"
@@ -682,11 +729,29 @@ fi
 # `needs-human-review`. Either alone would close the hole; both together mean a
 # single missed label write cannot reopen it (constitution invariant 2 — no required
 # check hinging on a single producer).
-for gate in needs-review needs-info needs-human-review agent-quarantined agent-done agent-escalated; do
+for gate in "${COUNTERMAND_LABELS[@]}"; do
   if has_label "$gate"; then
     refuse countermanded "countermanding label '${gate}' present (re-triaged / quarantined since drain)"
   fi
 done
+
+# ── #4169: second witness for a held issue — the worktree's `minspec-held` marker ──
+# The hold label (agent-quarantined / needs-human-review) is written over the network
+# and can fail; the marker is written locally in the held worktree's git directory.
+# Either one alone refuses the issue (constitution invariant 2: no gate hinging on a
+# single producer). Needs the issue number (arg 5); the worktree base is the same one
+# the dispatcher uses. A worktree whose git dir cannot be resolved is skipped, not
+# trusted: a plain `.git` file pointer is followed via `git rev-parse`.
+if [[ "$BLOCKER_ISSUE" =~ ^[0-9]+$ ]]; then
+  held_base="${MINSPEC_LEASE_WORKTREE_BASE:-/tmp/minspec-agent}"
+  for held_wt in "${held_base}/issue-${BLOCKER_ISSUE}" "${held_base}/issue-${BLOCKER_ISSUE}"-*; do
+    [[ -e "$held_wt/.git" ]] || continue
+    held_gd="$(git -C "$held_wt" rev-parse --absolute-git-dir 2>/dev/null)" || continue  # swallow-ok: an unresolvable git dir means this tree carries no readable marker; the label witness above and the verdict checks below still gate
+    if [[ -n "$held_gd" && -e "$held_gd/minspec-held" ]]; then
+      refuse held "worktree ${held_wt} carries a minspec-held marker (quarantined / held by a gate) — a human must clear it before this issue is re-dispatched (#4169)"
+    fi
+  done
+fi
 
 # ── #983: the label got us this far; now the VERDICT has to actually exist ────
 if [[ -z "$VERDICT_SRC" || ! -r "$VERDICT_SRC" ]]; then
@@ -791,6 +856,48 @@ if [[ "$IS_HUMAN_APPROVAL" -eq 1 ]]; then
   r_sup="$(printf '%s' "$(record_field supersedes)" | tr '[:upper:]' '[:lower:]')"
   if ! printf '%s\n' "$APPROVABLE_HOLDS" | tr ' ' '\n' | grep -Fxq -- "$r_sup"; then
     refuse bad-supersedes "human-approval record claims to lift hold '${r_sup:-<missing>}', which no approval may lift (approvable: ${APPROVABLE_HOLDS}) — human_only, info and unknown holds are absolute (DR-072 §3)."
+  fi
+fi
+
+# ── #3326: an open declared blocker is a HOLD, not a build ───────────────────
+# ROOT CAUSE: the ranker (scripts/lib/issue-rank.ts) knew the `Blocked by #N` /
+# `Depends on #N` / native blockedBy edges but called them informational, and this
+# gate - the one pre-dispatch refusal point - never asked. SPEC-136's build tasks were
+# all filed `agent-ready` at once and the drain dispatched dependents beside their
+# prerequisites; eleven agents escalated "blocked on unmerged dependencies".
+#
+# The refusal leaves `agent-ready` in place and (via exit_declined, #2641) costs no
+# dispatch slot, so the issue dispatches on the first cycle after its last blocker
+# closes - no release step. The parser is issue-rank.ts's (scripts/open-blockers.ts
+# imports it); there is no second copy. Fail closed (invariant 2): if a blocker's
+# state cannot be read the answer is "unknown", which is a refusal, never a pass.
+# Checked last so a stale verdict or countermanding label keeps its own reason.
+if [[ -n "$BLOCKER_ISSUE" ]]; then
+  # Physical path (-P): a caller may reach this script through a symlinked scripts/ dir
+  # (the test fixtures do), and node_modules belongs to the real repo, not the link.
+  b_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+  b_repo="${BLOCKER_REPO:-${REPO-}}"
+  if [[ -z "$b_repo" ]]; then
+    refuse blocker-unknown "no repository named (BLOCKER_REPO), so whether the issue's declared blockers are open cannot be read - refusing rather than assuming none (#3326)"
+  fi
+  # The pinned runner, resolved from THIS script's location - never `npx tsx`, which
+  # looks in the caller's cwd and, run from outside the repo, would refuse every issue
+  # (same pattern as dispatch-issue.sh / drain-inbox.sh).
+  b_tsx="${b_dir}/../node_modules/.bin/tsx"
+  if [[ ! -x "$b_tsx" ]]; then
+    refuse blocker-unknown "no pinned tsx runner at ${b_tsx}, so the issue's declared blockers cannot be read - refusing rather than assuming none are open (#3326)"
+  fi
+  b_err="$(mktemp)"
+  b_rc=0
+  b_open="$("$b_tsx" "${b_dir}/open-blockers.ts" "$BLOCKER_ISSUE" "$b_repo" < "$BODY_FILE" 2>"$b_err")" || b_rc=$?
+  b_msg="$(head -c 300 "$b_err" | tr '\n' ' ')"
+  rm -f "$b_err"
+  if (( b_rc != 0 )); then
+    refuse blocker-unknown "the state of the issue's declared blockers could not be read (${b_msg:-exit ${b_rc}}) - refusing rather than assuming none are open; a blocker that was deleted or transferred never reads again, so edit the issue body to remove or correct its 'Blocked by' line (#3326)"
+  fi
+  if [[ -n "$b_open" ]]; then
+    b_list="$(printf '%s\n' "$b_open" | sed 's/^/#/' | paste -sd, - | sed 's/,/, /g')"
+    refuse blocked "declared blocker(s) still open: ${b_list} - held until they close; agent-ready stays in place and the issue dispatches on the first cycle after (#3326)"
   fi
 fi
 

@@ -173,6 +173,61 @@ describe('pre-push blocks an App-credentialed workflow push', () => {
     expect(mustGit(work, 'config', '--get', 'core.hooksPath')).toBe('.githooks');
   });
 
+  /**
+   * Anti-vacuity for the fixture's credential chain (#1154).
+   *
+   * The hook cases below get their verdict from MINSPEC_FAKE_APP_CRED (see repoEnv),
+   * because their remote is a local bare repo where the real probe fails open by
+   * design. So this does NOT claim to prove which verdict the hook sees; the seam
+   * decides that. What it proves is that the credential helper makeRepo writes is
+   * hermetic: run the REAL probe in each fixture with the seam UNSET, against an
+   * https target (so the probe gets past its non-https fail-open and actually runs
+   * `git credential fill`), under a hostile global helper answering the OPPOSITE way.
+   * The fixture's answer must win. If the chain reset in makeRepo were lost, the
+   * hostile global would answer first and this fails, for both directions.
+   *
+   * The URL is never contacted: `git credential fill` only asks the configured
+   * helpers, and every helper here is a shell function printing a fake username.
+   * The URL is a bare target (as `git push https://… main` passes one), so the
+   * fixture's own `origin` stays the local bare remote the hook cases push to.
+   */
+  it.each([
+    { credentialIsApp: true, expected: 'app', ambient: 'a-human' },
+    { credentialIsApp: false, expected: 'not-app', ambient: 'x-access-token' },
+  ])(
+    'the fixture helper beats a hostile global one in the real probe (credentialIsApp=$credentialIsApp, ambient=$ambient)',
+    ({ credentialIsApp, expected, ambient }) => {
+      const { work } = makeRepo({ credentialIsApp });
+      const cfgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'minspec-gitcfg-'));
+      made.push(cfgDir);
+      const hostile = path.join(cfgDir, 'gitconfig');
+      fs.writeFileSync(
+        hostile,
+        `[credential]\n\thelper = "!f() { echo username=${ambient}; echo password=fake-not-a-token; }; f"\n`,
+      );
+      // Seam explicitly removed, so the verdict can only come from a credential helper.
+      const env: NodeJS.ProcessEnv = { ...ISOLATED_ENV, ...repoEnv.get(work), GIT_CONFIG_GLOBAL: hostile };
+      delete env.MINSPEC_FAKE_APP_CRED;
+      const run = (cmd: string) =>
+        spawnSync(
+          'bash',
+          ['-c', `. "${path.join(work, 'scripts/lib/workflow-paths.sh')}"; ${cmd}`],
+          { cwd: work, encoding: 'utf8', env, timeout: 15_000 },
+        );
+
+      // Control: the hostile global really is in play and really answers `ambient`
+      // (credential.helper reset ignored here: ask git for the global value alone).
+      const globalHelper = run('git config --global --get-all credential.helper');
+      expect(globalHelper.stdout, globalHelper.stderr).toContain(`username=${ambient}`);
+
+      const r = run(
+        "if push_credential_is_app_token 'https://example.invalid/fake/repo.git'; " +
+          'then echo app; else echo not-app; fi',
+      );
+      expect(r.stdout.trim(), r.stderr).toBe(expected);
+    },
+  );
+
   it('refuses a push touching .github/workflows/ and names the remedy', () => {
     const { work } = makeRepo({ credentialIsApp: true });
     mustGit(work, 'checkout', '-q', '-b', 'chore/refresh');
@@ -366,6 +421,21 @@ describe('the credential probe reads the push credential, not the machine', () =
     const r = probe(probeRepo({ user: 'x-access-token' }));
     expect(r.stdout.trim(), r.stderr).toBe('app');
   });
+
+  it.each(['SSH_ASKPASS', 'GIT_ASKPASS'])(
+    'never invokes an ambient %s askpass program (#1926)',
+    (name) => {
+      const dir = probeRepo({}); // no helper can answer -> git would prompt
+      const marker = path.join(dir, 'askpass-called');
+      const stub = path.join(dir, 'askpass.sh');
+      fs.writeFileSync(stub, `#!/bin/sh\necho called >> "${marker}"\necho x-access-token\n`, {
+        mode: 0o755,
+      });
+      const r = probe(dir, { [name]: stub });
+      expect(fs.existsSync(marker), 'askpass program was launched').toBe(false);
+      expect(r.stdout.trim(), r.stderr).toBe('not-app');
+    },
+  );
 
   it('classifies a human credential as NOT App (never a new obstacle)', () => {
     const r = probe(probeRepo({ user: 'a-human' }));
@@ -610,10 +680,14 @@ describe('the credential probe reads the push credential, not the machine', () =
         'push_credential_is_app_token && echo app || echo not-app\n',
     );
 
+    // Explicit env (#1926): this case used to inherit process.env raw, so an ambient
+    // SSH_ASKPASS/GIT_ASKPASS decided it silently. Pin them empty; the askpass
+    // regression tests below prove the probe itself ignores them when set.
     const r = spawnSync('script', ['-qec', `bash ${snippet}`, '/dev/null'], {
       cwd: dir,
       encoding: 'utf8',
       timeout: 15_000,
+      env: { ...ISOLATED_ENV, GIT_ASKPASS: '', SSH_ASKPASS: '' },
     });
     const seen = `${r.stdout ?? ''}${r.stderr ?? ''}`;
     // Fail loudly if the harness itself broke, rather than letting a shell error
