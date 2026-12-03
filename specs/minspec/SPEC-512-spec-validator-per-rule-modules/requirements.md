@@ -1,5 +1,5 @@
 ---
-id: SPEC-192
+id: SPEC-512
 type: requirements
 status: specifying
 tier: T3
@@ -18,7 +18,7 @@ phases:
   implement: pending
 ---
 
-# SPEC-192: Split the spec validator into one small module per rule, and test its guessing rules against a committed set of example specs
+# SPEC-512: Split the spec validator into one small module per rule, and test its guessing rules against a committed set of example specs
 
 ## In plain terms
 
