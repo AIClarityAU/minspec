@@ -62,8 +62,9 @@
 #     real state. The classifier used to have no arm for that, so it fell through to
 #     the terminal default — which asserted skip-clean (a POSITIVE health claim) for
 #     ANY unrecognised state. Now skip-clean is reached only from a CLOSED allow-list
-#     of documented values; UNKNOWN gets its own non-terminal retry-unknown (the call
-#     site re-polls once before trusting it, never from --classify itself); and any
+#     of documented values; UNKNOWN (in either field) gets its own non-terminal
+#     retry-unknown (the call site polls a bounded number of times, then asks local git
+#     about BEHIND, #1705; --classify itself never touches the network); and any
 #     value the allow-list has never seen (a future GitHub value, an empty read,
 #     garbage) returns skip-unhandled-state instead of silently passing as healthy.
 #     The documented-but-gated states (BLOCKED, UNSTABLE, HAS_HOOKS, DRAFT) are NOT
@@ -235,16 +236,16 @@ classify_pr() {
     fi
     echo "rebase-only"; return 0
   fi
-  # 7. UNKNOWN (#1803) — GitHub computes mergeStateStatus LAZILY, so a cold read
-  #    routinely returns UNKNOWN before the real state is ready, rather than because
-  #    anything is actually wrong. The call site re-polls once, after a short pause,
+  # 7. UNKNOWN (#1803) — GitHub computes mergeable/mergeStateStatus LAZILY, so a cold
+  #    read routinely returns UNKNOWN before the real state is ready, rather than because
+  #    anything is actually wrong. The call site polls a bounded number of times
   #    BEFORE calling this classifier (still no network call from --classify itself);
   #    if it is STILL unknown here, that is a genuinely unresolved witness. This must
   #    NOT fall through to skip-clean's positive health assertion (constitution
   #    invariant 2: an unreadable witness fails closed and VISIBLY, never quietly).
   #    retry-unknown is deliberately NON-TERMINAL — unlike skip-conflict, it names no
   #    human action; it just means "try again once GitHub finishes computing this."
-  if [[ "$merge_state" == "UNKNOWN" ]]; then
+  if [[ "$mergeable" == "UNKNOWN" || "$merge_state" == "UNKNOWN" ]]; then
     echo "retry-unknown"; return 0
   fi
   # 8. The remaining DOCUMENTED mergeStateStatus values. Reaching here means every
@@ -814,6 +815,24 @@ source "${SCRIPT_DIR}/lib/agent-egress.sh"
 # shellcheck source=lib/dispatch-author-gate.sh
 source "${SCRIPT_DIR}/lib/dispatch-author-gate.sh"
 
+# #4061: every remediation path that hands a PR to a human labels it `needs-human-review`
+# AND `human-escalated`. `needs-human-review` alone is ambiguous - dispatch-issue.sh adds it
+# to any spec PR at open (#833 docs lane) - so the delegated-merge lane
+# (delegated_merge_human_claims) reads `human-escalated` to tell a live human escalation
+# from a docs-lane hold. `--desc <text>` (first) sets the needs-human-review description used
+# if the label must be created; remaining args are extra labels (e.g. agent-quarantined).
+escalate_to_human_label() {
+  local desc="Automated gate failed closed — a human must resolve"
+  if [[ "${1:-}" == "--desc" ]]; then desc="$2"; shift 2; fi
+  gh label create "needs-human-review" --repo "$REPO" --color fbca04 \
+    --description "$desc" 2>/dev/null || true
+  gh label create "human-escalated" --repo "$REPO" --color fbca04 \
+    --description "Remediation handed this PR to a human (#4061) - distinguishes escalation from a docs-lane hold" 2>/dev/null || true
+  local extra=""
+  [[ $# -gt 0 ]] && extra="$(IFS=,; echo "$*"),"
+  gh pr edit "$PR" --repo "$REPO" --add-label "${extra}needs-human-review,human-escalated" 2>/dev/null || true
+}
+
 # The ONLY place a marker is ever written to a PR. It sanitises the body (so nothing
 # interpolated into it can carry or forge a marker) and appends the marker on its own
 # final line — the exact position count_markers_json matches. Keeping emission in one
@@ -909,40 +928,52 @@ if ! same_repo "$HEAD_OWNER" "$HEAD_REPO_NAME" "$REPO"; then
   exit 0
 fi
 
-# #1803: GitHub computes mergeStateStatus LAZILY, so the FIRST read after a push is
-# routinely UNKNOWN even on a genuinely healthy PR — not because anything is wrong,
-# just because the computation hasn't finished yet. Re-poll ONCE, after a short pause,
-# before trusting it: a merely-not-yet-computed state resolves almost immediately on a
-# second read, so this one retry converts most UNKNOWNs into their real state without
-# ever falling into classify_pr's retry-unknown arm at all. If it is STILL UNKNOWN
-# after this, retry-unknown correctly holds — this refetch is what makes that arm mean
-# "genuinely unresolved," not "we didn't bother to check twice."
-if [[ "$MERGE_STATE" == "UNKNOWN" ]]; then
-  echo "  mergeStateStatus is UNKNOWN (GitHub computes it lazily) — re-polling once before classifying..."
-  sleep "${MINSPEC_REMEDIATE_UNKNOWN_RETRY_SLEEP:-5}"
+# #1803/#1705: GitHub computes mergeable/mergeStateStatus LAZILY, so a cold read is
+# routinely UNKNOWN even on a healthy PR. Poll until BOTH resolve, a bounded number of
+# times with a growing pause (5s, 10s, 15s by default), before classifying.
+unresolved() { [[ "$MERGEABLE" == "UNKNOWN" || "$MERGE_STATE" == "UNKNOWN" ]]; }
+UNKNOWN_RETRIES="${MINSPEC_REMEDIATE_UNKNOWN_RETRIES:-3}"
+UNKNOWN_SLEEP="${MINSPEC_REMEDIATE_UNKNOWN_RETRY_SLEEP:-5}"
+for (( attempt = 1; attempt <= UNKNOWN_RETRIES; attempt++ )); do
+  unresolved || break
+  echo "  merge state unresolved (mergeable=$MERGEABLE state=$MERGE_STATE) — re-poll $attempt/$UNKNOWN_RETRIES..."
+  sleep $(( UNKNOWN_SLEEP * attempt ))
   # DR-066 clause 1 (#1859): KEEP the exit status. A re-poll that FAILED and a
-  # re-poll that succeeded with nothing are different facts, and only the second one
-  # licenses replacing what we already know. Fail CLOSED on the first: leave
-  # MERGE_STATE at UNKNOWN — which classifies as the non-terminal retry-unknown, not
-  # as health — and say out loud that the look itself failed.
+  # re-poll that succeeded with nothing are different facts, and neither licenses
+  # replacing what we already know. Fail CLOSED: keep the state UNKNOWN — which never
+  # classifies as health — and say out loud that the look itself failed.
   RETRY_RC=0
   RETRY_JSON=$(gh pr view "$PR" --repo "$REPO" \
     --json number,state,isDraft,headRefName,headRefOid,mergeable,mergeStateStatus,labels,statusCheckRollup,title,author 2>/dev/null) || RETRY_RC=$?
   if (( RETRY_RC != 0 )); then
-    echo "  the re-poll of PR #$PR FAILED (gh exited $RETRY_RC) — keeping mergeStateStatus UNKNOWN rather than treating an unreadable answer as an answer." >&2
+    echo "  the re-poll of PR #$PR FAILED (gh exited $RETRY_RC) — keeping the state unresolved rather than treating an unreadable answer as an answer." >&2
   elif [[ -z "$RETRY_JSON" ]]; then
-    echo "  the re-poll of PR #$PR returned an empty body — keeping mergeStateStatus UNKNOWN." >&2
+    echo "  the re-poll of PR #$PR returned an empty body — keeping the state unresolved." >&2
   else
     PR_JSON="$RETRY_JSON"
     MERGEABLE=$(jq -r '.mergeable' <<<"$PR_JSON")
     MERGE_STATE=$(jq -r '.mergeStateStatus' <<<"$PR_JSON")
     LABELS_CSV=$(jq -r '[.labels[].name] | join(",")' <<<"$PR_JSON")
-    if [[ "$MERGE_STATE" == "UNKNOWN" ]]; then
-      echo "  still UNKNOWN after the re-poll — leaving for the next sweep (retry-unknown), never assuming it's healthy."
-    else
-      echo "  resolved to $MERGE_STATE on re-poll."
-    fi
   fi
+done
+
+# #1705: second, independent witness for BEHIND (invariant 2). If GitHub never answered,
+# ask git whether the PR head contains origin/main. It can only ADD "BEHIND": a branch
+# that is up to date stays unresolved, because ancestry says nothing about checks or
+# conflicts. Exit 1 means "not an ancestor"; any other nonzero means git could not tell.
+if unresolved; then
+  WITNESS_RC=0
+  if git fetch origin main -q && git fetch origin "$BRANCH" -q; then
+    git merge-base --is-ancestor origin/main "origin/${BRANCH}" || WITNESS_RC=$?
+  else
+    WITNESS_RC=2
+  fi
+  case "$WITNESS_RC" in
+    0) echo "  merge state still unresolved; local git says $BRANCH contains origin/main (not behind)." ;;
+    1) echo "  merge state still unresolved; local git says $BRANCH is BEHIND origin/main — treating it as BEHIND."
+       MERGE_STATE=BEHIND ;;
+    *) echo "  merge state still unresolved and the local BEHIND check could not run — leaving it unresolved." >&2 ;;
+  esac
 fi
 
 # Derive the two check booleans the classifier needs from the rollup. A check
@@ -1027,18 +1058,16 @@ case "$ACTION" in
     # no human signal. (ready-to-merge stays the load-bearing hold either way.)
     echo "  Merge conflict — not auto-resolving (left for a human)."
     if ! $DRY_RUN; then
-      gh label create "needs-human-review" --repo "$REPO" --color fbca04 \
-        --description "A human is the next actor — auto-merge withheld" 2>/dev/null || true
-      gh pr edit "$PR" --repo "$REPO" --add-label "needs-human-review" 2>/dev/null || true
+      escalate_to_human_label --desc "A human is the next actor — auto-merge withheld"
     fi
     exit 0 ;;
   retry-unknown)
-    # #1803: mergeStateStatus was STILL UNKNOWN after the one re-poll above — GitHub
+    # #1803: the merge state was STILL UNKNOWN after the bounded poll above — GitHub
     # hasn't finished computing it. This is deliberately NON-TERMINAL: unlike
     # skip-conflict, it names no human action and takes no side effect (no label, no
     # comment, no attempt consumed) — the next scheduled sweep re-reads the PR and
     # will very likely see a real state by then. Never treat this as skip-clean.
-    echo "  mergeStateStatus is still UNKNOWN — leaving for the next sweep rather than asserting this PR is healthy."
+    echo "  UNRESOLVED (mergeable=$MERGEABLE state=$MERGE_STATE) — leaving for the next sweep rather than asserting this PR is healthy." >&2
     exit 0 ;;
   skip-clean)
     echo "  No fixable problem — nothing to do."; exit 0 ;;
@@ -1080,9 +1109,7 @@ fi
 # agent, because a content edit breaks the sidecar's hash binding.
 dlg_to_human() {
   echo "  Delegated-approval PR: $1 — no agent edit allowed; leaving for a human."
-  gh label create "needs-human-review" --repo "$REPO" --color fbca04 \
-    --description "Automated gate failed closed — a human must resolve" 2>/dev/null || true
-  gh pr edit "$PR" --repo "$REPO" --add-label "needs-human-review" 2>/dev/null || true
+  escalate_to_human_label
 }
 
 # Runaway guard: TWO independent budgets, both counted from marker comments on this
@@ -1126,9 +1153,7 @@ if [[ "$ACTION" == agent-* || "$ACTION" == "dlg-rerun" || "$DLG_RED_UPDATE" == "
     if [[ "$ACTION" == "dlg-rerun" || "$DLG_RED_UPDATE" == "yes" ]]; then
       dlg_to_human "could not establish this automation's identity, so its rerun and update budgets cannot be counted"
     else
-      gh label create "needs-human-review" --repo "$REPO" --color fbca04 \
-        --description "Automated gate failed closed — a human must resolve" 2>/dev/null || true
-      gh pr edit "$PR" --repo "$REPO" --add-label "needs-human-review" 2>/dev/null || true
+      escalate_to_human_label
     fi
     exit 0
   fi
@@ -1155,9 +1180,7 @@ if [[ "$ACTION" == agent-* || "$ACTION" == "dlg-rerun" || "$DLG_RED_UPDATE" == "
   CAP_HIT=$(cap_hit_summary "${ATTEMPTS:-0}" "$MAX_ATTEMPTS" "${CRASHES:-0}" "$MAX_CRASHES")
   if [[ -n "$CAP_HIT" ]]; then
     echo "  Cap reached ($CAP_HIT) — leaving for a human."
-    gh label create "needs-human-review" --repo "$REPO" --color fbca04 \
-      --description "Automated gate failed closed — a human must resolve" 2>/dev/null || true
-    gh pr edit "$PR" --repo "$REPO" --add-label "needs-human-review" 2>/dev/null || true
+    escalate_to_human_label
     # Notify beyond the label: a label is easy to miss, so post a PR comment the FIRST
     # time we cap this PR. Whether this sweep posts or stays silent is the one decision
     # constitution invariant #2 hangs on, so it lives in the pure, tested
@@ -1420,9 +1443,7 @@ while true; do
         continue
       fi
       echo "  Agent ESCALATED after retry (reason: $REASON) — leaving for a human."
-      gh label create "needs-human-review" --repo "$REPO" --color fbca04 \
-        --description "Automated gate failed closed — a human must resolve" 2>/dev/null || true
-      gh pr edit "$PR" --repo "$REPO" --add-label "needs-human-review" 2>/dev/null || true
+      escalate_to_human_label
       post_marked_comment "$ATTEMPT_MARKER" "$(printf 'Auto-remediation escalated and could not resolve this automatically: `%s`. Left for a human.' "$REASON")"
       cleanup; exit 0
     fi
@@ -1442,9 +1463,7 @@ while true; do
       printf '%s\n' "$MATCHES" >&2
       gh label create "agent-quarantined" --repo "$REPO" --color b60205 \
         --description "Agent output blocked by the pre-publish egress guard — human review required" 2>/dev/null || true
-      gh label create "needs-human-review" --repo "$REPO" --color fbca04 \
-        --description "Automated gate failed closed — a human must resolve" 2>/dev/null || true
-      gh pr edit "$PR" --repo "$REPO" --add-label "agent-quarantined,needs-human-review" 2>/dev/null || true
+      escalate_to_human_label agent-quarantined
       post_marked_comment "$ATTEMPT_MARKER" "$(printf 'Auto-remediation was QUARANTINED: the pre-publish egress guard matched a secret/exfil marker in the agent output. Nothing was pushed; the worktree `%s` is left for a human to inspect.' "$WORKTREE")"
       echo "  Worktree left for inspection at: $WORKTREE"
       exit 0
