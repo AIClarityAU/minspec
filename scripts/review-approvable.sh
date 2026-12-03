@@ -17,7 +17,7 @@
 # deterministic fail-closed gate) exactly like review-branch.sh.
 #
 # Usage:
-#   review-approvable.sh <path-to-approvable.md> [--role approvable-reviewer|reviewer|security|architect|skeptic]
+#   review-approvable.sh <path-to-approvable.md> [--role approvable-reviewer|reviewer|security|architect|skeptic|red-team|spec-defender]
 #   review-approvable.sh <path> | scripts/review-decide.sh    # → ai-review:{pass,changes,blocked}
 #
 # Security model (mirrors review-branch.sh): the document is UNTRUSTED DATA — it is
@@ -34,7 +34,7 @@
 
 set -euo pipefail
 
-DOC="${1:?Usage: review-approvable.sh <path-to-approvable.md> [--role approvable-reviewer|reviewer|security|architect|skeptic]}"
+DOC="${1:?Usage: review-approvable.sh <path-to-approvable.md> [--role approvable-reviewer|reviewer|security|architect|skeptic|red-team|spec-defender]}"
 shift 1 || true
 
 ROLE="approvable-reviewer"
@@ -46,8 +46,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$ROLE" in
-  approvable-reviewer|reviewer|security|architect|skeptic) ;;
-  *) echo "review-approvable.sh: --role must be one of approvable-reviewer|reviewer|security|architect|skeptic (got: '$ROLE')" >&2; exit 1 ;;
+  approvable-reviewer|reviewer|security|architect|skeptic|red-team|spec-defender) ;;
+  *) echo "review-approvable.sh: --role must be one of approvable-reviewer|reviewer|security|architect|skeptic|red-team|spec-defender (got: '$ROLE')" >&2; exit 1 ;;
 esac
 
 if [[ ! -f "$DOC" ]]; then
