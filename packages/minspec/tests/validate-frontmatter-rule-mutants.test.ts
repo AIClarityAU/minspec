@@ -321,6 +321,18 @@ const MUTANTS: Mutant[] = [
     mutate: (f) => replaceOnce(f, 'docs/decisions/DR-001.md', 'date: 2026-01-01\n---', 'date: 2026-01-01\napproved-by: x\n---'),
   },
   {
+    rules: ['31'],
+    name: 'spec-set design.md status lags its requirements.md (SPEC-212)',
+    severity: 'WARN',
+    expect: /spec-set-status specs\/demo\/SPEC-001-alpha: design\.md says "status: new" but requirements\.md says "status: specifying"/,
+    mutate: (f) => {
+      replaceOnce(f, SPEC1, 'status: new\n', 'status: specifying\n');
+      replaceOnce(f, SPEC1, '**Status:** New', '**Status:** Specifying');
+      f['specs/demo/SPEC-001-alpha/design.md'] =
+        '---\nid: SPEC-001\ntype: design\nstatus: new\nepic: EPIC-001\n---\n\n# Alpha - Design\n\nBody.\n';
+    },
+  },
+  {
     rules: ['28'],
     name: 'two epic files declaring one id',
     severity: 'FAIL',
@@ -343,6 +355,7 @@ const EXEMPT: Record<string, string> = {
   '21': 'needs the rendered CLAUDE.md template to be doubled; covered by doubled-sections tests',
   '22': 'ships as warn behind a config ratchet; covered by implement-evidence tests',
   '27': 'ships as warn behind a config ratchet (decisionStatusContradiction); covered by decision-status-contradiction.test.ts (#1812)',
+  '30': 'needs a hash-bearing approval sidecar whose file drifted after approval; covered by stale-sidecar-1227.test.ts (#1227)',
 };
 
 // ---- Suites ----------------------------------------------------------------
