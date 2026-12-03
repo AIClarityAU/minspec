@@ -5,7 +5,7 @@ type: tasks
 # document is read by spec-gate.py as a second, unapproved spec. (SPEC-384 is T3.)
 # status and phases mirror requirements.md. This file has no approval record of its own:
 # only requirements.md carries one, so these two fields describe and never seal.
-status: planning
+status: specifying
 product: minspec
 epic: EPIC-009  # Team Readiness - worktree reclaim built on the SPEC-044 claim/lease
 relates_to: ["#3909", "#3452", "#4167", "#4169", "#4170", DR-066, SPEC-044]
@@ -94,8 +94,8 @@ Test files named without a path are in `packages/minspec/tests/`.
 - [ ] **2.4 Tell "folder gone" from "cannot tell", and remove nothing yet** (FR-2, FR-5;
   AC-5). *Files:* `scripts/lib/issue-branch.sh`, `scripts/dispatch-issue.sh`,
   `dispatch-worktree-holder.test.ts`. *Prerequisites:* 2.2. Use the absence proof in
-  decision P5. Until 3.2 lands, the `prune` arm logs `deferred`, says removal waits for the
-  FR-2 spec wording, and runs neither `worktree prune` nor `worktree remove`. *Test:* an
+  decision P5. Until 3.2 lands, the `prune` arm logs `deferred`, says removal waits for
+  task 3.2, and runs neither `worktree prune` nor `worktree remove`. *Test:* an
   unsearchable parent (not run as root), a missing base with a searchable ancestor, a
   deleted folder, a dangling symlink, and a present folder with no `.git` file. Only the
   missing base and the deleted folder plan `prune`, and every registration survives. This
@@ -161,12 +161,11 @@ Test files named without a path are in `packages/minspec/tests/`.
   the marker.
 - [ ] **3.2 BLOCKED: drop the registration of a missing folder** (FR-2, FR-7; AC-2, AC-7).
   *Files:* `scripts/dispatch-issue.sh`, `dispatch-worktree-create.test.ts`.
-  *Prerequisites:* 2.4, 2.9, the FR-2 wording changed in a separate spec-text PR and the
-  spec approved again, and the mount question in design.md, *Risks*, settled. Build
+  *Prerequisites:* 2.4, 2.9, the spec approved again after the FR-2 wording change, and the mount question in design.md, *Risks*, settled. Build
   the targeted `git worktree remove <holder>` with no `--force` (design.md, *Folder gone*).
   *Test:* a deleted holder folder gives one `pruned` line, a new
-  worktree and rc 0, with the branch tip unchanged. A failed removal is a visible error and
-  never prints `pruned`. With an unrelated missing detached worktree that has its own
+  worktree and rc 0, with the branch tip unchanged. A refused removal shows git's error, defers,
+  removes nothing and never prints `pruned`. With an unrelated missing detached worktree that has its own
   commit, that registration survives and the commit stays reachable.
 
 ## Requirement coverage

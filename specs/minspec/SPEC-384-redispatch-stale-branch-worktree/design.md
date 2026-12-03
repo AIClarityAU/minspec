@@ -5,7 +5,7 @@ type: design
 # document is read by spec-gate.py as a second, unapproved spec. (SPEC-384 is T3.)
 # status and phases mirror requirements.md. This file has no approval record of its own:
 # only requirements.md carries one, so these two fields describe and never seal.
-status: planning
+status: specifying
 product: minspec
 epic: EPIC-009  # Team Readiness - worktree reclaim built on the SPEC-044 claim/lease
 relates_to: ["#3909", "#3452", "#4167", "#4169", "#4170", DR-066, SPEC-044]
@@ -19,9 +19,9 @@ phases:
 
 # SPEC-384 - Design: dispatch reclaims or defers when an old worktree holds the issue branch (Plan)
 
-Plan for [requirements.md](requirements.md) (read, never edited by this Plan). Its approval
-record on `origin/main` stores `specHash` `41c953e1...`, which equals the computed hash
-(`npm run facts -- hash SPEC-384`). The three recorded Clarify selections stand: D1 (a)
+Plan for [requirements.md](requirements.md) (read, never edited by this Plan). It was written
+against the text with `specHash` `41c953e1...`; FR-2 and the stale status wording there have
+been corrected since. The three recorded Clarify selections stand: D1 (a)
 reuse in place, D2 the SPEC-044 (work-item claim) lease is the one liveness witness, D3 a
 holder outside `WORKTREE_BASE` is in flight. "Today" means `origin/main` `81da2c65`. The
 task list is [tasks.md](tasks.md).
@@ -37,9 +37,9 @@ worktrees through `launcher_git` and answers `none`, `prune`, `reuse` or `defer`
 leaves today's path unchanged. `reuse` makes the dead owner's folder this run's worktree,
 with its commits and files in place. `defer` leaves through `exit_declined`, which can
 still answer "refused before starting" at that point. `prune` (folder gone) is planned as a
-targeted `git worktree remove <holder>` with no `--force`, never a repository-wide prune.
-FR-2's wording is pending a separate spec-text PR (see *Folder gone* below); until then
-that arm also defers and removes nothing. A failed listing stops the run and never reads as
+targeted `git worktree remove <holder>` with no `--force`, never a repository-wide prune
+(FR-2; see *Folder gone* below). Until task 3.2 is built, that arm also defers and removes
+nothing. A failed listing stops the run and never reads as
 `none`.
 
 ## Root cause: confirmed in a scratch repository
@@ -111,7 +111,7 @@ Rows are checked from top to bottom, and the first match wins. "Outcome" is the 
 | Outside the base, or not named `issue-<N>-*` (D3) | `defer` | `deferred` |
 | Locked, mid-rebase or mid-bisect | `defer` | `unknown-deferred` |
 | Cannot tell whether the folder exists | `defer` | `unknown-deferred` |
-| Folder proven absent and git says `prunable` | `prune`: targeted remove (blocked: FR-2 wording) | `pruned` once built; `deferred` until then |
+| Folder proven absent and git says `prunable` | `prune`: targeted remove (blocked: task 3.2) | `pruned` once built; `deferred` until then |
 | Folder absent, but git does not say `prunable` | `defer` | `unknown-deferred` |
 | Path is a symlink, or its real parent is not the base | `defer` | `unknown-deferred` |
 | No `sid-<pid>-<starttime>` in the name, or no won claim | `defer` | `unknown-deferred` |
@@ -178,7 +178,7 @@ Where the code and an approved requirement differ, the requirement wins.
 | A refused fast-forward fails the run after the claim | FR-6, AC-3 | 2.3 |
 | The fast-forward can overwrite an ignored file or autostash dirty work | FR-3, AC-3 | 2.3 |
 | An unsearchable parent reads as "folder gone" | FR-2, FR-5 | 2.4 |
-| Runs the targeted `worktree remove` as planned here, but FR-2's wording does not yet say so, and Plan holds this arm until it does | FR-2 | 2.4, 3.2 |
+| Runs the targeted `worktree remove` that FR-2 names, but Plan holds this arm until task 3.2 | FR-2 | 2.4, 3.2 |
 | Misses rebase and bisect holders | FR-6 | 2.5 |
 | Reuses a folder with no parsable sid | FR-5 | 2.6 |
 | Reuses a symlink to a folder outside the base | Blast-radius invariant, D3 | 2.6 |
@@ -222,25 +222,24 @@ can be undone in under a day with a small script change.
   checking the other worktrees and does not forbid this one. Rejected: skipping the own
   path. Cost: a repeated derived sid reuses its folder, and an override sid defers (P3).
 
-## Folder gone: targeted remove (FR-2 wording pending)
+## Folder gone: targeted remove (FR-2)
 
 **Planned behaviour.** When the holder's folder is proven absent (P5), dispatch drops that
 one registration with `git worktree remove <holder>`, with no `--force`. It never runs a
-repository-wide prune.
+repository-wide prune. If git refuses the removal, dispatch defers and removes nothing.
 
 **Why.** The blast-radius invariant makes only this dispatcher's `issue-N` worktrees
 eligible. Finding 5 shows that a repository-wide prune can drop other registrations and
 leave a commit unreachable, while the targeted remove dropped only the holder's.
 
-**FR-2 wording is pending.** The approved FR-2 text still names a different command. A
-separate spec-text PR will change it; this Plan does not edit requirements.md. That edit
-voids the approval hash, so the spec must be approved again before task 3.2 is built. This
-choice was settled by the agent coordinating this work, not by the founder.
+**FR-2 names this command.** The text first named a different one. Changing it changed the
+spec hash, so the spec must be approved again before task 3.2 is built. This choice was
+settled by the agent coordinating this work, not by the founder.
 
 Rejected: a repository-wide prune (reaches unrelated work), and pruning only when a dry run
 names this holder alone (another folder can vanish between the dry run and the prune).
 
-Task 3.2 is blocked on that wording. Detection, reuse and deferral (the first slice) are
+Task 3.2 is blocked on that approval and on the mount question under *Risks*. Detection, reuse and deferral (the first slice) are
 not. AC-2 (folder deleted, then a new worktree) stays unmet until 3.2 lands.
 
 ## Files
@@ -253,7 +252,7 @@ This Plan adds only this file and tasks.md. The build touches:
   `dispatch-outcome-status.test.ts`, `agent-launch-sites.test.ts`
 - when #4170 is reconciled: its `dispatch-held-marker.test.ts`
 
-Separately, a later PR fixes ownership and stale wording in requirements.md. PR #4199
+PR #4199
 (`.minspec/hooks/` as machinery) also edits `dispatch-issue.sh`, but only its
 `MACHINERY_PATH_RE` line, which this design does not touch.
 
@@ -272,4 +271,4 @@ Separately, a later PR fixes ownership and stale wording in requirements.md. PR 
 
 ## Follow-ups (tracked)
 
-None beyond [tasks.md](tasks.md) and the FR-2 spec-text PR.
+None beyond [tasks.md](tasks.md).
