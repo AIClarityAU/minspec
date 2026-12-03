@@ -249,6 +249,7 @@ export interface PrefixSuggestionProvider {
     as a real broken reference and adds noise to the existing collection.
   - (c) `Hint`. Cost: nearly invisible (dots only, not in the Problems panel), which comes
     close to the "silent drop" DR-053 §5 forbids.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-2 Overlap with #614.** DR-053's Follow-ups lists
   [#614](https://github.com/AIClarityAU/minspec/issues/614) as "Tier-1 advisory (unknown
   code → suggest + edit table)", which is this spec's scope. This dispatch could not read
@@ -259,12 +260,14 @@ export interface PrefixSuggestionProvider {
     trackers drift.
   - (b) This spec keeps only the Tier-0 parts and #614 owns the seam and toast. Cost: the
     toast and its fallback get specified twice, in two places.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-3 Typo suggestion (FR-4a) in scope?**
   - (a) **(rec)** Yes, edit distance 1 with a unique match. With only four codes, a typo is
     the most likely cause of an unknown code. Cost: one more pure helper and its tests, and
     a wrong guess is possible when a genuinely new code sits one letter from an old one
     (the new-row action is still offered alongside).
   - (b) No, offer only new-row. Cost: a typo invites the author to add a junk row.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-4 Legacy v1 tokens (`MS-SPEC-019`, `MS#500`).** #679's dual-read resolves these, but
   `MS` is not in the 3-letter table.
   - (a) **(rec)** No advisory for a v1-form token. The #681 migration rewrites them, and
@@ -273,6 +276,7 @@ export interface PrefixSuggestionProvider {
     historical set.
   - (b) Advise on v1 tokens, with a quick fix to rewrite to v2. Cost: it pulls migration
     work forward into this spec and floods diagnostics.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-5 "Project has no prefix yet" while composing a ref** (#500's second case:
   `formatCrossRef` returns null).
   - (a) **(rec)** Defer. No extension command composes cross-project refs today (the grep
@@ -281,6 +285,7 @@ export interface PrefixSuggestionProvider {
     repo gets no prompt until such a command exists.
   - (b) Add a "MinSpec: Add Project Prefix" palette command now. Cost: it adds a public
     surface with no consumer (scope creep under the triage rules).
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Follow-ups (tracked)
 
