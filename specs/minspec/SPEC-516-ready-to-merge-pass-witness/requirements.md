@@ -1,5 +1,5 @@
 ---
-id: SPEC-137
+id: SPEC-516
 type: requirements
 status: specifying
 tier: T3
@@ -11,7 +11,7 @@ implements: [packages/minspec/tests/ready-to-merge-pass-witness.test.ts]  # NEW 
 affects: [.github/workflows/ready-to-merge.yml, .github/workflows/ai-review.yml, .github/scripts/ai-review-guard.js, .github/scripts/ai-review-guard.test.js, packages/minspec/src/lib/ci-review-templates.ts]  # modified, not owned (ai-review.yml is owned by SPEC-031)
 ---
 
-# SPEC-137: `ready-to-merge` goes green on a genuine `ai-review:pass`, and says why when it does not
+# SPEC-516: `ready-to-merge` goes green on a genuine `ai-review:pass`, and says why when it does not
 
 Issue: #810 (`ready-to-merge` status red on genuine `ai-review:pass` PRs; sibling of #560,
 required check pinned to the wrong App id).
