@@ -7,6 +7,7 @@ product: minspec
 epic: EPIC-009  # Team Readiness — concurrent multi-session coordination
 depends_on: [SPEC-022]  # SPEC-022 FR-1 resolved the approvals race (per-spec sidecars); this spec adds presence + the concurrent-edit guard on top
 relates_to: [SPEC-015, DR-051]  # SPEC-015 status lanes own the status-bar surface this spec extends; DR-051 scopes worktree-steer to code (approvables edit on main)
+implements: [packages/minspec/src/lib/presence.ts, packages/minspec/src/lib/contention-advisory.ts, packages/minspec/src/commands/new-session-worktree.ts, packages/minspec/src/commands/show-sessions.ts, packages/minspec/tests/helpers/presence-fixtures.ts, packages/minspec/tests/presence.test.ts, packages/minspec/tests/presence-contention-parity.test.ts, packages/minspec/tests/prepare-commit-msg-hook.test.ts, packages/minspec/tests/pre-commit-cedit-gate.test.ts, packages/minspec/tests/pre-commit-approvable-main.test.ts, packages/minspec/tests/post-checkout-hook.test.ts, packages/minspec/tests/status-bar-presence.test.ts, packages/minspec/tests/show-sessions.test.ts, packages/minspec/tests/new-session-worktree.test.ts, packages/minspec/tests/claude-md-etiquette.test.ts, packages/minspec/tests/contention-advisory.test.ts, packages/minspec/tests/session-guard-acceptance.test.ts]
 phases:
   specify: done
   clarify: done   # 4 gating decisions resolved by Paul Harvey 2026-07-01 (see Resolved Decisions)
@@ -631,6 +632,11 @@ Ranked most-to-least expensive to change after shipping.
   won as the only structural fix; the liveness-gated backstop + trailer self-id + carve-out
   were grafted from the runners-up and the adversarial verdicts.
 - **Follow-up specs:** SPEC-027 (Tier-2 inter-session comms / auto-resolution).
+- **File ownership:** the frontmatter `implements:` list is planned ownership. It declares
+  the files this spec owns, whether or not they have been built. SPEC-038 (spec code
+  ownership) FR-3 requires a T3 or T4 spec past Clarify (`plan` in progress or later) to
+  declare ownership, written before the approval that covers it. SPEC-038 FR-4 allows paths
+  that do not exist yet, so a listed path is not a claim that the file exists.
 - **Files to modify (allowlist for implementation agents):**
   - `packages/minspec/src/lib/presence.ts` (new — manager, record, `contendingLiveSessions`)
   - `packages/minspec/src/lib/session.ts` (add `sessionId` to `SessionState`)

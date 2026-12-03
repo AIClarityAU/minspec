@@ -26,6 +26,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { drainBaseEnv, useHostileAmbientDrainKnobs } from './helpers/drain-env';
 import { useShellTimeout } from './helpers/shell-timeout';
+import { GH_BOT_STUB_ENV } from './helpers/gh-bot-env';
 
 // #1385 — this suite runs the real drain loop in bash; process startup scales with machine
 // load, so the 5s default flakes (ENOENT/timeouts under a loaded box). Declared once at
@@ -153,13 +154,33 @@ describe('#1208 fan-out drives the REAL loop', () => {
     const bin = path.join(dir, 'bin');
     fs.mkdirSync(bin, { recursive: true });
     fs.mkdirSync(path.join(dir, 'root'), { recursive: true });
+    // The stub answers ONLY the dispatch-queue query (`issue list --label agent-ready`).
+    // It used to answer EVERY `issue list` with the test issues, so the Step-0
+    // reconcilers saw them as `agent-running` claims and as `agent-done` issues with no
+    // merged PR, and issued `gh issue edit` WRITES before dispatch ever began. A write
+    // goes through gh-bot's identity check, which mints a token with whatever minter the
+    // environment names; with a real host minter that is a network call, and with none
+    // the cycle aborts, so the fan-out tests dispatched nothing (measured: peak 0, every
+    // real-loop test red). Either way the outcome depended on the machine, not on the
+    // fan-out under test (#1702). Every other label now reads as an empty queue, and
+    // every call is recorded in gh.calls so the hermetic test below can prove it.
     fs.writeFileSync(path.join(bin, 'gh'), `#!/usr/bin/env bash
-for a in "$@"; do [[ "$a" == "inbox" ]] && exit 0; done
-if [[ "$1" == "issue" && "$2" == "list" ]]; then printf '${issues.join('\\n')}\\n'; exit 0; fi
+printf '%s\\n' "$*" >> "${path.join(dir, 'gh.calls')}"
+if [[ "$1" == "issue" && "$2" == "list" ]]; then
+  prev=""
+  for a in "$@"; do
+    if [[ "$prev" == "--label" && "$a" == "agent-ready" ]]; then printf '${issues.join('\\n')}\\n'; exit 0; fi
+    prev="$a"
+  done
+fi
 exit 0
 `);
+    // Identity ranker: keeps the queue order, so the real tsx ranker (a cold TypeScript
+    // start plus a whole-workspace read, under a 180 s timeout, retried once) never runs.
+    fs.writeFileSync(path.join(bin, 'rank.sh'), '#!/usr/bin/env bash\ncat\n');
     fs.writeFileSync(path.join(bin, 'dispatch.sh'), dispatchBody.replace(/__DIR__/g, dir));
     fs.chmodSync(path.join(bin, 'gh'), 0o755);
+    fs.chmodSync(path.join(bin, 'rank.sh'), 0o755);
     fs.chmodSync(path.join(bin, 'dispatch.sh'), 0o755);
     const quota = path.join(dir, 'quota.json');
     // A FRESH, well-under-the-bar reading — never a missing file. The gate now fails
@@ -203,8 +224,17 @@ exit 0
   // `--once` cycle. Building the env explicitly from drainBaseEnv(), the same base the
   // other drain-*.test.ts files use, makes the result depend only on what this harness
   // sets, never on what happens to be exported around the test run.
+  //
+  // The remaining overrides make the cycle HERMETIC (#1702). Without them a cycle ran
+  // host-dependent paths that are irrelevant to the fan-out: whatever App-token minter
+  // the environment named, the real tsx issue ranker, the quota-reading refresh command,
+  // and the shared-checkout sync. Each is load- and host-sensitive, and each spends the
+  // cycle's budget before dispatch starts. The minter is pinned to the committed stub
+  // (GH_BOT_STUB_ENV) rather than removed: with a stub minter a stray write is not
+  // aborted inside gh-bot but reaches the gh stub, where gh.calls records it, so the
+  // hermetic test below can see it.
   /** Run one real `--once` cycle at the given width and wait for the disowned loop. */
-  function runCycle(h: Harness, width: string): { elapsedMs: number; log: string } {
+  function runCycle(h: Harness, width: string): { elapsedMs: number; log: string; flightAtExit: string } {
     const t0 = Date.now();
     const env: NodeJS.ProcessEnv = {
       ...drainBaseEnv(),
@@ -218,14 +248,22 @@ exit 0
       MINSPEC_DRAIN_LOG: h.log(width),
       MINSPEC_DRAIN_LOCK: path.join(h.dir, 'lock'),
       MINSPEC_QUOTA_FILE: h.quota,
+      MINSPEC_QUOTA_REFRESH: '0',
+      MINSPEC_DRAIN_GATED_FF: '0',
+      MINSPEC_ISSUE_RANKER: path.join(h.bin, 'rank.sh'),
+      ...GH_BOT_STUB_ENV,
     };
+    delete env.GH_TOKEN;
+    delete env.GITHUB_TOKEN;
+    delete env.MINSPEC_GH_BOT_TOKEN_STAMP;
     // The wait is BOUNDED (#1666). An unbounded `kill -0` spin cannot fail, only hang:
     // if the spawned loop never exits (e.g. it is stuck behind something a foreign drain
     // holds), the spin runs in a child shell outside vitest's per-test timer and
     // `npm test` produces no output at all. A deadline turns that into a named failure.
     const deadlineSec = 60;
+    let out: string;
     try {
-      execFileSync('bash', ['-c', `
+      out = execFileSync('bash', ['-c', `
         pid=$(bash "${DRAIN}" --once 2>&1 | grep -oP 'PID \\K[0-9]+')
         end=$((SECONDS + ${deadlineSec}))
         while kill -0 "$pid" 2>/dev/null; do
@@ -236,6 +274,7 @@ exit 0
           fi
           sleep 0.05
         done
+        if [[ -f "${h.flight}" ]]; then cat "${h.flight}"; fi
       `], {
         encoding: 'utf-8', env, stdio: ['ignore', 'pipe', 'pipe'],
         // Backstop outside the shell: kills bash itself if even the deadline logic wedges.
@@ -245,7 +284,9 @@ exit 0
       const err = e as { stderr?: string; message: string };
       throw new Error(`drain --once cycle did not finish: ${err.stderr?.trim() || err.message}`);
     }
-    return { elapsedMs: Date.now() - t0, log: fs.readFileSync(h.log(width), 'utf-8') };
+    // `out` is the flight record snapshotted the moment the drain process exited,
+    // before any orphaned dispatch could append to it afterwards.
+    return { elapsedMs: Date.now() - t0, log: fs.readFileSync(h.log(width), 'utf-8'), flightAtExit: out };
   }
 
   /** Peak simultaneous dispatches, reconstructed from timestamps the stub recorded. */
@@ -268,6 +309,41 @@ echo "end $1 $(date +%s%N)" >> "__DIR__/flight"
 echo "dispatched $1"
 `;
 
+  /**
+   * The recorded gh calls that gh-bot.sh classifies as WRITES. The classifier is the
+   * shipped one (`_gh_bot_is_write`, sourced, not re-implemented), so this list cannot
+   * drift from the write vocabulary the runtime and the attribution guard share.
+   */
+  const GH_BOT = path.join(findRepoRoot(), 'scripts', 'lib', 'gh-bot.sh');
+  function recordedWrites(h: Harness): string[] {
+    const calls = path.join(h.dir, 'gh.calls');
+    if (!fs.existsSync(calls)) return [];
+    return execFileSync('bash', ['-c', `
+      source "$1"
+      while IFS= read -r line; do
+        read -ra a <<< "$line"
+        _gh_bot_is_write "\${a[@]}" && printf '%s\\n' "$line"
+      done < "$2"
+      exit 0
+    `, 'x', GH_BOT, calls], { encoding: 'utf-8' }).split('\n').filter(Boolean);
+  }
+
+  it('a harness cycle stays hermetic: no GitHub write, no host ranker (#1702)', () => {
+    // Part of the flake's mechanism was the harness reaching host-dependent paths. Pin it
+    // shut: a cycle may only READ from the stub, and the dispatch order must come from the
+    // identity ranker, not from a failed real ranker falling back to numeric order.
+    const h = makeHarness([903, 901, 902], TIMED_STUB);
+    const { log } = runCycle(h, '1');
+    const writes = recordedWrites(h);
+    expect(writes, `harness cycle issued GitHub writes:\n${writes.join('\n')}`).toEqual([]);
+    expect(log).not.toContain('issue ranker FAILED');
+    expect(log).not.toContain('gh-bot:');
+    expect(log).toContain('dispatch order ranked by value (#2196): 901 902 903');
+    fs.rmSync(h.dir, { recursive: true, force: true });
+  }, 60000);
+
+  // Width 1 keeps the timed stub: a loaded box only LENGTHENS each 0.5 s hold, which can
+  // only make an unwanted overlap MORE visible, so load cannot turn this one red.
   it('width 1 dispatches strictly one at a time (default behaviour unchanged)', () => {
     const h = makeHarness([901, 902, 903], TIMED_STUB);
     const { log } = runCycle(h, '1');
@@ -277,8 +353,28 @@ echo "dispatched $1"
     fs.rmSync(h.dir, { recursive: true, force: true });
   }, 60000);
 
+  // Overlap is proven by a BARRIER, not by a sleep (#1702). With a fixed 0.5 s sleep the
+  // assertion held only if the drain launched all four jobs within 0.5 s of the first;
+  // under a loaded suite each launch (a quota-gate read, mktemp, a fork) can take longer,
+  // and once the first job finishes before the fourth starts the measured peak is 3, a
+  // red that says nothing about the loop. Here every job records its start and then holds
+  // until four starts are on record, so a correct loop reaches a peak of 4 as long as all
+  // four launches land within one job's 20 s wait (400 polls of 0.05 s, about 40 times
+  // the old 0.5 s margin). Load can still cause a false red, but only if the launches
+  // spread past that window. A loop that never runs four at once never fills the
+  // barrier: each job gives up at its deadline, the peak stays below 4, and the test fails.
+  const BARRIER_STUB = (n: number) => `#!/usr/bin/env bash
+echo "start $1 $(date +%s%N)" >> "__DIR__/flight"
+for _ in $(seq 1 400); do
+  (( $(grep -c '^start ' "__DIR__/flight") >= ${n} )) && break
+  sleep 0.05
+done
+echo "end $1 $(date +%s%N)" >> "__DIR__/flight"
+echo "dispatched $1"
+`;
+
   it('width 4 genuinely overlaps four real dispatches', () => {
-    const h = makeHarness([901, 902, 903, 904], TIMED_STUB);
+    const h = makeHarness([901, 902, 903, 904], BARRIER_STUB(4));
     const { log } = runCycle(h, '4');
     expect(peakInFlight(h)).toBe(4);
     expect(log).toContain('in flight: 4/4');
@@ -299,13 +395,34 @@ echo "RAN $1"
   it('a quota signal DRAINS in-flight work before pausing, never orphans it', () => {
     // An abandoned build would hold its SPEC-044 claim until the TTL lapsed and
     // leave its worktree behind, so the parallel path must stop LAUNCHING, not kill.
+    //
+    // The log line alone cannot prove that: a loop that killed or abandoned its in-flight
+    // jobs could print "draining" all the same. So the proof is ordering-based (#1702):
+    // every dispatch that STARTED must have recorded its END before the drain process
+    // exited. #901 carries the signal; the others hold until #901 has ended and then
+    // stay in flight a further 2 s, so a loop that stops waiting on the signal exits
+    // with their end markers missing. A correct loop just waits; load cannot make it
+    // red, it can only make it slower.
     const h = makeHarness([901, 902, 903, 904], `#!/usr/bin/env bash
+echo "start $1 $(date +%s%N)" >> "__DIR__/flight"
 echo "RAN $1"
-sleep 0.3
-[[ "$1" == "901" ]] && echo "Claude usage limit reached. Your limit will reset at 3pm."
+if [[ "$1" == "901" ]]; then
+  sleep 0.3
+  echo "end $1 $(date +%s%N)" >> "__DIR__/flight"
+  echo "Claude usage limit reached. Your limit will reset at 3pm."
+  exit 0
+fi
+for _ in $(seq 1 400); do grep -q '^end 901 ' "__DIR__/flight" && break; sleep 0.05; done
+sleep 2
+echo "end $1 $(date +%s%N)" >> "__DIR__/flight"
 `);
-    const { log } = runCycle(h, '2');
+    const { log, flightAtExit } = runCycle(h, '2');
     expect(log).toMatch(/usage-limit signal.*draining \d+ in-flight/);
+    const marks = flightAtExit.trim().split('\n').filter(Boolean).map((l) => l.split(' '));
+    const started = marks.filter((m) => m[0] === 'start').map((m) => m[1]).sort();
+    const ended = marks.filter((m) => m[0] === 'end').map((m) => m[1]).sort();
+    expect(started.length, 'the signal arrived with nothing else in flight').toBeGreaterThan(1);
+    expect(ended, 'a dispatch was still running when the drain exited (orphaned)').toEqual(started);
     fs.rmSync(h.dir, { recursive: true, force: true });
   }, 60000);
 });
