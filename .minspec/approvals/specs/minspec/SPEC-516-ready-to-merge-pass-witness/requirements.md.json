@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-516-ready-to-merge-pass-witness/requirements.md",
+  "specHash": "71b76309bfad31ec1b17e6ef2cf0259cf69353b4d1808bdcb08c4c525777a61f",
+  "approvedAt": "2026-12-03T22:22:18.877Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:agent/issue-810",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4263#issuecomment-7392617103"
+}

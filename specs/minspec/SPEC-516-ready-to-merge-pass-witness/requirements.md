@@ -1,7 +1,7 @@
 ---
 id: SPEC-516
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-006  # Trust, Consent & Supply Chain — silent-gate incident family
@@ -9,6 +9,12 @@ aspects: [ci, gates, ready-to-merge, ai-review, silent-failure, provenance]
 relates_to: [DR-066, DR-054, SPEC-031, SPEC-054, SPEC-069, SPEC-071]
 implements: [packages/minspec/tests/ready-to-merge-pass-witness.test.ts]  # NEW — the labelled T0 suite of FR-6
 affects: [.github/workflows/ready-to-merge.yml, .github/workflows/ai-review.yml, .github/scripts/ai-review-guard.js, .github/scripts/ai-review-guard.test.js, packages/minspec/src/lib/ci-review-templates.ts]  # modified, not owned (ai-review.yml is owned by SPEC-031)
+phases:
+  specify: done
+  clarify: done
+  plan: in-progress
+  tasks: pending
+  implement: pending
 ---
 
 # SPEC-516: `ready-to-merge` goes green on a genuine `ai-review:pass`, and says why when it does not
