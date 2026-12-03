@@ -35,7 +35,7 @@ send a generated doc the other way. `tasks.md` is always reviewed and never offe
 ## What exists today (checked against the code)
 
 - **No webview shows `design.md`.** The one webview panel is `SpecPanel`
-  (`packages/minspec/src/views/spec-panel.ts:36`), a phase stepper whose only inbound message
+  (`packages/minspec/src/views/spec-panel.ts:20`), a phase stepper whose only inbound message
   is `toggleTask` (`spec-panel.ts:158`). "View Design" opens the file in the ordinary text
   editor (`packages/minspec/src/commands/view-phase-file.ts:38`). `packages/minspec/package.json` contributes no
   `customEditors`. See D-5.
