@@ -1,7 +1,7 @@
 // SPEC-136 FR-5 (hash), FR-9, FR-16: the core's `hash` equals the library's specHash for the
 // same file, every result carries a stamped coreVersion, and failures exit non-zero.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,7 +21,12 @@ import { dirname } from 'node:path';
 import { listSpecs } from '../../minspec/src/lib/spec-catalog';
 import { formatNextTaskLabel, resolveNextTask } from '../../shared/src/next-task';
 import { buildContext, renderTemplate } from '../../minspec/src/lib/template-engine';
-import { TEMPLATE_NAMES, TEMPLATE_OUTPUT_PATHS } from '../../minspec/src/lib/template-registry';
+import {
+  MANAGED_REGION_TEMPLATES,
+  renderManagedFile,
+  TEMPLATE_NAMES,
+  TEMPLATE_OUTPUT_PATHS,
+} from '../../minspec/src/lib/template-registry';
 import { buildBundle, runCore } from './helpers';
 import { OPERATIONS, offeredAsTool, toolAnnotations } from '../src/operations';
 
@@ -324,6 +329,104 @@ describe('validate corpus rules (FR-3): one fixture per "Yes" row of design.md',
   });
 });
 
+describe('validate finds everything the Python validator finds (FR-3, AC "Same verdicts")', () => {
+  const VALIDATE_PY_PATH = '.minspec/hooks/validate.py';
+  const pySource = renderManagedFile(MANAGED_REGION_TEMPLATES.find((t) => t.outputPath === VALIDATE_PY_PATH)!);
+  const DR = (n: string, extra = '') => `---\nid: DR-${n}\nstatus: proposed\n---\n\n# DR-${n}\n\n## In plain terms\n\nx\n${extra}`;
+  const OWNERSHIP_SPEC = (id: string) =>
+    `---\nid: ${id}\nstatus: specifying\ntier: T3\nphases:\n  plan: in-progress\n---\n\n# ${id}\n`;
+
+  /** One planted instance of each Python finding, keyed by the path Python names. */
+  const planted: Record<string, string | Buffer> = {
+    'specs/SPEC-950-missing-id/requirements.md': '---\nstatus: specifying\n---\n\n# No id\n',
+    'specs/SPEC-951-bad-id/requirements.md': '---\nid: BAD\nstatus: specifying\n---\n\n# Bad id\n',
+    'specs/SPEC-952-ownership/requirements.md': OWNERSHIP_SPEC('SPEC-952'),
+    // Valid apart from ONE invalid UTF-8 byte (a stray Latin-1 e-acute): id, status, sections all
+    // present, so only an "unreadable" finding can satisfy the check below.
+    'specs/SPEC-953-unreadable/requirements.md': Buffer.concat([
+      Buffer.from('---\nid: SPEC-953\nstatus: specifying\n---\n\n# Unreadable\n\ncaf'),
+      Buffer.from([0xe9]),
+      Buffer.from('\n'),
+    ]),
+    'docs/decisions/DR-953.md': Buffer.concat([
+      Buffer.from('---\nid: DR-953\nstatus: proposed\n---\n\n# Unreadable\n\n## In plain terms\n\ncaf'),
+      Buffer.from([0xe9]),
+      Buffer.from('\n'),
+    ]),
+    'docs/decisions/DR-950.md': '---\nstatus: proposed\n---\n\n# No id\n\n## In plain terms\n\nx\n',
+    'docs/decisions/DR-951.md': '---\nid: nope\nstatus: proposed\n---\n\n# Bad\n\n## In plain terms\n\nx\n',
+    'docs/decisions/DR-952.md': '---\nid: DR-952\nstatus: proposed\n---\n\n# No plain terms\n',
+    'docs/domain/untyped.md': '# Untyped domain doc\n',
+  };
+
+  const plant = (config: object): string => {
+    const dir = mkdtempSync(join(work, 'pyparity-'));
+    mkdirSync(join(dir, '.minspec'), { recursive: true });
+    writeFileSync(join(dir, '.minspec', 'config.json'), JSON.stringify(config));
+    writeFileSync(join(dir, 'validate.py'), pySource);
+    for (const [rel, content] of Object.entries(planted)) {
+      mkdirSync(dirname(join(dir, rel)), { recursive: true });
+      writeFileSync(join(dir, rel), content);
+    }
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    return dir;
+  };
+
+  const pythonLines = (dir: string): { level: string; file: string; line: string }[] => {
+    const r = spawnSync('python3', [join(dir, 'validate.py')], { cwd: dir, encoding: 'utf8' });
+    if (r.error) {
+      throw new Error(`python3 is required to prove the core finds what validate.py finds, and it did not run: ${r.error.message}`);
+    }
+    return r.stderr
+      .split('\n')
+      .map((line) => /^(FAIL|WARN) (\S+): /.exec(line))
+      .filter((m): m is RegExpExecArray => m !== null)
+      .map((m) => ({ level: m[1], file: m[2], line: m.input }));
+  };
+
+  for (const [mode, config, level] of [
+    ['ownershipDeclaration: error', { ownershipDeclaration: 'error' }, 'FAIL'],
+    ['ownershipDeclaration unset (warn)', {}, 'WARN'],
+  ] as const) {
+    it(`every Python FAIL/WARN line has a core finding on the same file (${mode})`, () => {
+      const dir = plant(config);
+      const py = pythonLines(dir);
+      // The plant is only meaningful if Python reports each planted file, at the intended level.
+      const pyFiles = new Set(py.map((p) => p.file));
+      for (const rel of Object.keys(planted)) expect(pyFiles.has(rel), `python reported nothing on ${rel}`).toBe(true);
+      expect(py.find((p) => p.file.includes('SPEC-952'))!.level).toBe(level);
+      const core = runCore(bundle, ['validate', '--root', dir]);
+      const coreFiles = new Set((core.json.findings as any[]).map((f) => f.file));
+      for (const p of py) {
+        expect(coreFiles.has(p.file), `${p.line} has no core finding on ${p.file}; core files: ${[...coreFiles].join(', ')}`).toBe(true);
+      }
+      // Python's `unreadable` FAILs must be the core's `corpus.unreadable` errors, not any other finding.
+      for (const rel of ['specs/SPEC-953-unreadable/requirements.md', 'docs/decisions/DR-953.md']) {
+        expect(py.find((p) => p.file === rel)!.line, `python line for ${rel}`).toMatch(/unreadable/);
+        const hit = (core.json.findings as any[]).find((f) => f.file === rel && f.rule === 'corpus.unreadable');
+        expect(hit?.severity, `core corpus.unreadable on ${rel}`).toBe('error');
+      }
+      expect(core.json.outcome).toBe('fail');
+    }, 60_000);
+  }
+
+  it('control: a clean corpus has no Python finding and no core finding', () => {
+    const dir = mkdtempSync(join(work, 'pyparity-clean-'));
+    mkdirSync(join(dir, '.minspec'), { recursive: true });
+    mkdirSync(join(dir, 'specs', 'SPEC-960-x'), { recursive: true });
+    mkdirSync(join(dir, 'docs', 'decisions'), { recursive: true });
+    writeFileSync(join(dir, 'validate.py'), pySource);
+    writeFileSync(join(dir, 'specs', 'SPEC-960-x', 'requirements.md'), '---\nid: SPEC-960\nstatus: specifying\n---\n\n# X\n');
+    writeFileSync(join(dir, 'docs', 'decisions', 'DR-960.md'), DR('960'));
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    expect(pythonLines(dir)).toEqual([]);
+    const core = runCore(bundle, ['validate', '--root', dir]);
+    // The core also reports the library's advisory spec rules, which Python does not; the
+    // claim is only that it adds no error and no corpus finding where Python is silent.
+    expect((core.json.findings as any[]).filter((f) => f.severity === 'error' || f.rule.startsWith('corpus.'))).toEqual([]);
+  }, 30_000);
+});
+
 describe('the two ways in offer one set (FR-10, FR-11, FR-26)', () => {
   /** Drive a whole session over pipes: every frame in, every frame out, until stdin closes. */
   const session = (frames: unknown[], cwd = project) => {
@@ -357,6 +460,26 @@ describe('the two ways in offer one set (FR-10, FR-11, FR-26)', () => {
     expect(frames[1].result).toEqual({});
   });
 
+  // MCP revision 2026-07-28 drops the initialize/initialized handshake: a client of that
+  // revision sends no initialize and carries protocol version, client identity and
+  // capabilities per request in params._meta (#1217). This server keeps no per-connection
+  // state, so such a client must be served exactly like one that did the handshake. If a
+  // handler ever starts gating on a prior initialize, or rejecting unknown params keys,
+  // this test goes red.
+  it('serves a client that never sends initialize and carries per-request _meta (#1217)', () => {
+    const meta = { protocolVersion: '2026-07-28', clientInfo: { name: 't', version: '0' }, capabilities: {} };
+    const stateless = session([
+      { jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: meta } },
+      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { _meta: meta, name: 'hash', arguments: { spec: 'specs/a.md' } } },
+    ]);
+    expect(stateless.status).toBe(0);
+    expect(stateless.frames.map((f) => f.id)).toEqual([1, 2]);
+    expect(stateless.frames.every((f) => f.error === undefined)).toBe(true);
+    const withHandshake = session([...handshake, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'hash', arguments: { spec: 'specs/a.md' } } }]);
+    expect(stateless.frames[0].result).toEqual(withHandshake.frames[2].result);
+    expect(JSON.parse(stateless.frames[1].result.content[0].text)).toEqual(JSON.parse(withHandshake.frames[3].result.content[0].text));
+  });
+
   it('an unknown method is -32601; an unknown notification gets no reply', () => {
     const { frames } = session([
       { jsonrpc: '2.0', id: 7, method: 'resources/list' },
@@ -384,22 +507,71 @@ describe('the two ways in offer one set (FR-10, FR-11, FR-26)', () => {
     expect(surfaceDiff([...tools, 'approve'], tools)).toEqual([]);
   });
 
+  /**
+   * Run `body` with a `restore` that puts the project back, at the same path, as it was on entry.
+   * An operation that writes (`activate`) reports what it found, so "the same call" both ways
+   * means the same starting state as well as the same arguments. Restored on exit too.
+   */
+  const withRestore = (body: (restore: () => void) => void) => {
+    const saved = mkdtempSync(join(work, 'saved-'));
+    cpSync(project, saved, { recursive: true });
+    const restore = () => {
+      rmSync(project, { recursive: true, force: true });
+      cpSync(saved, project, { recursive: true });
+    };
+    try {
+      body(restore);
+    } finally {
+      restore();
+      rmSync(saved, { recursive: true, force: true });
+    }
+  };
+  const gitConfig = () => readFileSync(join(project, '.git', 'config'), 'utf8');
+
   it('one call per operation gives a deep-equal envelope the command line and the tool server', () => {
     const offered = OPERATIONS.filter(offeredAsTool);
     expect(offered.length).toBeGreaterThan(0);
     const calls = offered.map((op, i) => ({
       jsonrpc: '2.0', id: 100 + i, method: 'tools/call', params: { name: op.name, arguments: ARGS[op.name] ?? {} },
     }));
-    const { frames } = session(calls);
-    expect(frames).toHaveLength(offered.length);
-    offered.forEach((op, i) => {
-      const flags = Object.entries(ARGS[op.name] ?? {}).flatMap(([k, v]) => [`--${k}`, v]);
-      const cli = runCore(bundle, [op.name, '--root', project, ...flags]);
-      const viaTool = JSON.parse(frames[i].result.content[0].text);
-      expect(viaTool, op.name).toEqual(cli.json);
-      expect(frames[i].result.isError).toBe(cli.json.outcome !== 'pass');
+    withRestore((restore) => {
+      const before = gitConfig();
+      const { frames } = session(calls);
+      expect(frames).toHaveLength(offered.length);
+      const afterTools = gitConfig();
+      // Both sides run the same operations in the same order from the same state.
+      restore();
+      expect(gitConfig()).toBe(before);
+      offered.forEach((op, i) => {
+        const flags = Object.entries(ARGS[op.name] ?? {}).flatMap(([k, v]) => [`--${k}`, v]);
+        const cli = runCore(bundle, [op.name, '--root', project, ...flags]);
+        const viaTool = JSON.parse(frames[i].result.content[0].text);
+        expect(viaTool, op.name).toEqual(cli.json);
+        expect(frames[i].result.isError).toBe(cli.json.outcome !== 'pass');
+      });
+      // The same write landed both ways, and it was a real write.
+      expect(gitConfig()).toBe(afterTools);
+      expect(afterTools).not.toBe(before);
     });
   }, 60_000);
+
+  it('control: without the restore, a writing operation gives a different envelope', () => {
+    withRestore((restore) => {
+      const viaTool = () =>
+        JSON.parse(
+          session([{ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'activate', arguments: {} } }]).frames[0]
+            .result.content[0].text,
+        );
+      const viaCli = () => runCore(bundle, ['activate', '--root', project]).json;
+      const first = viaTool();
+      expect(first.data).toEqual({ hooksPath: '.minspec/hooks', previous: '' });
+      const unrestored = viaCli();
+      expect(unrestored).not.toEqual(first);
+      expect(unrestored.data.previous).toBe('.minspec/hooks');
+      restore();
+      expect(viaCli()).toEqual(first);
+    });
+  }, 30_000);
 
   it('control: different arguments give a different envelope', () => {
     const { frames } = session([
