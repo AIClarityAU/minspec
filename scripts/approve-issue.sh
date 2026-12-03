@@ -271,14 +271,14 @@ gh issue edit "$ISSUE" --repo "$REPO" --add-label "agent-ready" >/dev/null
 # `approve-issue-countermanding-labels.test.ts`, which extracts both lists from source
 # and fails if they diverge by anything other than the named exception above — a
 # comment claiming alignment is not a check (#2644).
-CLEAR_LABELS="needs-review,needs-info,needs-human-review,inbox,agent-done,agent-escalated"
+CLEAR_LABELS="needs-review,needs-info,needs-human-review,inbox,agent-done,agent-escalated,agent-crashed"
 if ! gh issue edit "$ISSUE" --repo "$REPO" \
      --remove-label "$CLEAR_LABELS" >/dev/null 2>&1; then
   # `gh` fails the whole request if ANY named label is absent from the repo, which
   # would leave every one of them in place. Retry singly so one unknown name cannot
   # veto the rest.
   failed=""
-  for one in needs-review needs-info needs-human-review inbox agent-done agent-escalated; do
+  for one in needs-review needs-info needs-human-review inbox agent-done agent-escalated agent-crashed; do
     gh issue edit "$ISSUE" --repo "$REPO" --remove-label "$one" >/dev/null 2>&1 || failed+="${one} "
   done
   if [[ -n "$failed" ]]; then
@@ -286,4 +286,32 @@ if ! gh issue edit "$ISSUE" --repo "$REPO" \
   fi
 fi
 
-echo "Approved #${ISSUE} as ${APPROVER} (lifted hold:${V_HOLD}). It is now dispatchable."
+# `awaiting-spec-signoff` is not in the set above because it countermands nothing. It is
+# cleared because this approval starts a build, and that state ends here (#3351 review).
+# Only when carried: a repo with no specify run yet has no such label to name.
+if grep -qx "awaiting-spec-signoff" <<<"$CURRENT_LABELS" \
+   && ! gh issue edit "$ISSUE" --repo "$REPO" --remove-label "awaiting-spec-signoff" >/dev/null 2>&1; then
+  echo "WARNING: could not clear awaiting-spec-signoff on #${ISSUE}; clear it by hand. The build's own completion also removes it." >&2
+fi
+
+# #4169: the dispatcher leaves a local `minspec-held` marker in a held issue's worktree
+# as a second witness. This approval IS the human release of that hold, so clear it —
+# else the next dispatch refuses [held] and re-holds. Not for a security quarantine:
+# `agent-quarantined` is retired only explicitly (see CLEAR_LABELS above). The label
+# alone cannot decide that, because its write may be the one that failed, so
+# --keep-quarantine reads the marker itself. Failure is loud, never swallowed.
+STILL_HELD=""
+if ! grep -qx "agent-quarantined" <<<"$CURRENT_LABELS"; then
+  if ! CLEARED="$("$READY_CHECK" --clear-held "$ISSUE" --keep-quarantine)"; then
+    echo "WARNING: could not clear the minspec-held marker for #${ISSUE}; delete it by hand or dispatch will keep refusing [held]." >&2
+  fi
+  [[ -z "$CLEARED" ]] || printf '%s\n' "$CLEARED"
+  STILL_HELD="$(grep '^kept ' <<<"$CLEARED" || true)"  # swallow-ok: no match only means nothing was kept
+fi
+
+if [[ -n "$STILL_HELD" ]]; then
+  echo "WARNING: approval recorded for #${ISSUE}, but it is NOT dispatchable: an egress-guard quarantine marker remains. Inspect that worktree, then delete the marker by hand to retire the quarantine:" >&2
+  printf '%s\n' "$STILL_HELD" >&2
+else
+  echo "Approved #${ISSUE} as ${APPROVER} (lifted hold:${V_HOLD}). It is now dispatchable."
+fi
