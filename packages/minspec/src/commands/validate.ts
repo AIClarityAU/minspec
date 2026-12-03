@@ -6,10 +6,11 @@ import { readSpecFile } from '../lib/spec';
 import { loadConfig } from '../lib/config';
 import { validateSpec } from '../lib/spec-validator';
 import { epicRefSet } from '../lib/epic-manager';
-import { getApprovalStatus } from '../lib/approval';
+import { getApprovalRecord, getApprovalStatus } from '../lib/approval';
 import { explicitTerminalOf, type ExplicitTerminal } from '../lib/lifecycle';
 import { folderForFile, resolveTargetFolder } from '../lib/resolve-folder';
-import { readShardIdFiles } from '../lib/spec-layout';
+import { readShardIdFiles, readSpecSetStatusFiles, specSetApprovalSubject } from '../lib/spec-layout';
+import { readSpecTaskTally } from '../lib/artifact-graph';
 
 interface SpecNodeLike {
   readonly spec?: SpecSummary;
@@ -53,7 +54,16 @@ export async function validateSpecCommand(node?: SpecNodeLike): Promise<void> {
     // warn on drift. The explicit terminals (`archived`, `superseded`) are human
     // acts read from the literal status via the one shared resolver (#1520);
     // everything else is derived from {phases, approval}.
-    const approvalState = getApprovalStatus(rootDir, spec.filePath);
+    // SPEC-212 x SPEC-059: an unsigned design.md/tasks.md in a SPEC-NNN set is judged by
+    // its requirements.md's record, so both rules read the same approval. That does NOT make
+    // them ask for the same literal: mirror-drift derives from the shard's OWN phases, while
+    // spec-set agreement compares the two literals. A shard whose phases are ahead of
+    // requirements.md must carry the derived, ahead literal (DQ-2 allows it), and a shard
+    // with no phases derives `new`. A shard with its own record keeps it.
+    const approvalSubject = getApprovalRecord(rootDir, spec.filePath) === undefined
+      ? specSetApprovalSubject(spec.filePath)
+      : spec.filePath;
+    const approvalState = getApprovalStatus(rootDir, approvalSubject);
     const explicitTerminal: ExplicitTerminal = explicitTerminalOf(parsed.frontmatter.status);
     result = validateSpec(parsed, loadConfig(rootDir), {
       knownEpicRefs: epicRefSet(rootDir),
@@ -62,10 +72,15 @@ export async function validateSpecCommand(node?: SpecNodeLike): Promise<void> {
       // #439: sibling shard files (design.md/tasks.md/…) in this spec's directory,
       // so a diverging shard id is flagged as an error.
       siblingShardFiles: readShardIdFiles(path.dirname(spec.filePath)),
+      // SPEC-212 (#972): the spec-set's requirements/design/tasks texts, so a sibling
+      // whose literal `status:` lags requirements.md's is a warning.
+      specSetStatusFiles: readSpecSetStatusFiles(path.dirname(spec.filePath)),
       // #1751: implement.claimed-without-evidence — repo-relative existence check,
       // resolved here (not inside spec-validator.ts, which is filesystem-free by
       // design) against THIS workspace root.
       pathExists: (relPath) => fs.existsSync(path.join(rootDir, relPath)),
+      // #1595: implement close-out rules - the same task reader the signpost uses.
+      taskTally: readSpecTaskTally(spec.filePath, parsed),
     });
   } catch (err) {
     vscode.window.showErrorMessage(

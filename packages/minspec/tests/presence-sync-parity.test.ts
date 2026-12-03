@@ -31,6 +31,9 @@ import * as path from 'path';
 import { execFileSync, spawnSync } from 'child_process';
 
 import { isCheckoutOccupied, STALE_SECS, type SessionPresenceRecord } from '../src/lib/presence';
+import { useShellTimeout } from './helpers/shell-timeout';
+
+useShellTimeout();
 
 const DRAIN = path.resolve(__dirname, '../../../scripts/drain-inbox.sh');
 
@@ -364,6 +367,323 @@ describe('sync_shared_checkouts: gated fast-forward (rule #8 / #168)', () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  describe('parked primary is reported loudly (#1901)', () => {
+    const syncStderr = (primary: string, extraEnv: Record<string, string> = {}): string => {
+      const res = spawnSync('bash', [path.join(primary, 'scripts', 'drain-inbox.sh'), '--sync-checkouts'], {
+        encoding: 'utf-8',
+        env: { ...process.env, MINSPEC_DRAIN_SELF_REFRESH: '0', MINSPEC_DRAIN_RUN_DIR: path.join(primary, '..', 'norun'), ...extraEnv },
+      });
+      expect(res.status, res.stderr).toBe(0); // a crashed pass must not read as "silent"
+      return res.stderr;
+    };
+
+    /** Commit `files` (null deletes one) on origin's main, as another session's merge would. */
+    const advanceMain = (root: string, files: Record<string, string | null>): void => {
+      const other = path.join(root, 'other');
+      for (const [name, body] of Object.entries(files)) {
+        if (body === null) fs.rmSync(path.join(other, name));
+        else fs.writeFileSync(path.join(other, name), body);
+      }
+      git(other, 'add', '-A');
+      git(other, 'commit', '-q', '-m', 'main moves on');
+      git(other, 'push', '-q', 'origin', 'main');
+    };
+
+    const commitOnHost = (primary: string, name: string, body: string): void => {
+      fs.writeFileSync(path.join(primary, name), body);
+      git(primary, 'add', name);
+      git(primary, 'commit', '-q', '-m', `host: ${name}`);
+    };
+
+    const withRepo = (check: (root: string, primary: string, sibling: string) => void): void => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'parked-'));
+      try {
+        const { primary, sibling } = buildRepo(root);
+        check(root, primary, sibling);
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    };
+
+    it('names the branch, the recovery command, and stranded=no for a branch with no unique content', () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'parked-clean-'));
+      try {
+        const { primary } = buildRepo(root); // primary is parked on 'host' at C1 (behind origin/main)
+        const out = syncStderr(primary);
+        expect(out).toContain('PARKED PRIMARY');
+        expect(out).toContain("'host'");
+        expect(out).toContain('Stranded work: no');
+        expect(out).toContain(`switch main`);
+        expect(git(primary, 'rev-parse', '--abbrev-ref', 'HEAD'), 'report-only: HEAD not moved').toBe('host');
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it('reports stranded=yes when the parked branch holds content absent from origin/main', () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'parked-stranded-'));
+      try {
+        const { primary } = buildRepo(root);
+        fs.writeFileSync(path.join(primary, 'unique.txt'), 'only here\n');
+        git(primary, 'add', 'unique.txt');
+        git(primary, 'commit', '-m', 'unique');
+        expect(syncStderr(primary)).toContain('Stranded work: yes');
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it('stranded=no when main EDITED a file after the fork and the branch has no work of its own', () => {
+      withRepo((root, primary) => {
+        advanceMain(root, { 'a.txt': 'rewritten on main' });
+        const out = syncStderr(primary);
+        expect(out).toContain('Stranded work: no');
+        expect(out).toContain('(0 commit(s) ahead');
+      });
+    });
+
+    it('stranded=no for a squash-merged branch, even after main moved on', () => {
+      withRepo((root, primary) => {
+        commitOnHost(primary, 'x.txt', 'one\n');
+        commitOnHost(primary, 'x.txt', 'one\ntwo\n');
+        advanceMain(root, { 'x.txt': 'one\ntwo\n' }); // both commits, landed as one
+        advanceMain(root, { 'a.txt': 'rewritten on main' });
+        const out = syncStderr(primary);
+        expect(out).toContain('Stranded work: no');
+        expect(out).toContain('(2 commit(s) ahead');
+      });
+    });
+
+    it('stranded=yes when the only work on the branch is a deletion', () => {
+      withRepo((_root, primary) => {
+        git(primary, 'rm', '-q', 'a.txt');
+        git(primary, 'commit', '-q', '-m', 'delete a.txt');
+        expect(syncStderr(primary)).toContain('Stranded work: yes');
+      });
+    });
+
+    it('stranded=unknown, never no, when the branch conflicts with main', () => {
+      withRepo((root, primary) => {
+        commitOnHost(primary, 'a.txt', 'host version');
+        advanceMain(root, { 'a.txt': 'main version' });
+        expect(syncStderr(primary)).toContain('Stranded work: unknown');
+      });
+    });
+
+    it('stranded=unknown, never no, when git cannot compare the two histories', () => {
+      withRepo((_root, primary) => {
+        git(primary, 'checkout', '-q', '--orphan', 'unrelated');
+        git(primary, 'commit', '-q', '-m', 'unrelated root');
+        expect(syncStderr(primary)).toContain('Stranded work: unknown');
+      });
+    });
+
+    // git before 2.38 has no `merge-tree --write-tree` and exits 128. The exit-0-and-silent
+    // case is a git that answers nothing: no answer must never compare equal to "same tree".
+    it.each([
+      ['refuses merge-tree --write-tree, as git before 2.38 does', 'merge-tree', 128],
+      ['prints nothing for merge-tree but exits 0', 'merge-tree', 0],
+      ['cannot read the tree of origin/main', 'origin/main^{tree}', 128],
+    ])('stranded=unknown, never no, when git %s', (_why, refusedArg, status) => {
+      withRepo((root, primary) => {
+        const realGit = execFileSync('bash', ['-c', 'command -v git'], { encoding: 'utf-8' }).trim();
+        const bin = path.join(root, 'bin');
+        const calls = path.join(root, 'refused.log');
+        fs.mkdirSync(bin);
+        fs.writeFileSync(
+          path.join(bin, 'git'),
+          `#!/usr/bin/env bash\nfor a in "$@"; do\n  if [[ "$a" == '${refusedArg}' ]]; then echo x >> '${calls}'; exit ${status}; fi\ndone\nexec '${realGit}' "$@"\n`,
+          { mode: 0o755 },
+        );
+        expect(syncStderr(primary), 'control: the real git says no').toContain('Stranded work: no');
+        const out = syncStderr(primary, { PATH: `${bin}:${process.env.PATH ?? ''}` });
+        expect(fs.existsSync(calls), 'control: the refused call was made').toBe(true);
+        expect(out).toContain('Stranded work: unknown');
+      });
+    });
+
+    it('only reports: no ref, index or file of the parked primary changes, whatever the answer', () => {
+      withRepo((root, primary) => {
+        const state = (): string[] => [
+          git(primary, 'for-each-ref'),
+          fs.readFileSync(path.join(primary, '.git', 'HEAD'), 'utf-8'),
+          fs.readFileSync(path.join(primary, '.git', 'index')).toString('base64'),
+          fs.readFileSync(path.join(primary, 'a.txt'), 'utf-8'),
+          git(primary, '--no-optional-locks', 'status', '--porcelain'),
+        ];
+        const unchangedWhile = (answer: string): void => {
+          git(primary, 'fetch', '-q', 'origin', 'main'); // the pass fetches too; do it first
+          const before = state();
+          expect(syncStderr(primary)).toContain(`Stranded work: ${answer}`);
+          expect(state()).toEqual(before);
+        };
+        unchangedWhile('no');
+        commitOnHost(primary, 'a.txt', 'host version');
+        fs.writeFileSync(path.join(primary, 'a.txt'), 'uncommitted edit');
+        unchangedWhile('yes');
+        advanceMain(root, { 'a.txt': 'main version' });
+        unchangedWhile('unknown');
+      });
+    });
+
+    it('says that the answer covers committed work only', () => {
+      withRepo((_root, primary) => {
+        fs.writeFileSync(path.join(primary, 'a.txt'), 'uncommitted edit');
+        expect(syncStderr(primary)).toMatch(/Stranded work: no \(.*committed work only/);
+      });
+    });
+
+    it('an unreadable HEAD is reported as unknown; only a real detached HEAD says detached', () => {
+      withRepo((_root, primary) => {
+        git(primary, 'checkout', '-q', '--detach');
+        expect(syncStderr(primary)).toContain("'(detached)'");
+        git(primary, 'checkout', '-q', '--orphan', 'unborn'); // no commit: rev-parse HEAD fails
+        const out = syncStderr(primary);
+        expect(out).toContain("'(unknown)'");
+        expect(out).toContain('Stranded work: unknown');
+      });
+    });
+
+    /** Run the script copy from a linked feature worktree, with no MINSPEC_DRAIN_PRIMARY_ROOT override (the session-start path). */
+    const syncFromLinkedWorktree = (root: string, primary: string): { out: string; feature: string } => {
+      const feature = path.join(root, 'feature-wt');
+      git(primary, 'worktree', 'add', '-q', '-b', 'feature-x', feature, 'host');
+      fs.mkdirSync(path.join(feature, 'scripts'), { recursive: true });
+      fs.copyFileSync(DRAIN, path.join(feature, 'scripts', 'drain-inbox.sh'));
+      fs.cpSync(path.join(path.dirname(DRAIN), 'lib'), path.join(feature, 'scripts', 'lib'), { recursive: true });
+      const env = { ...process.env } as Record<string, string | undefined>;
+      delete env.MINSPEC_DRAIN_PRIMARY_ROOT;
+      const res = spawnSync('bash', [path.join(feature, 'scripts', 'drain-inbox.sh'), '--sync-checkouts'], {
+        encoding: 'utf-8',
+        env: { ...env, MINSPEC_DRAIN_SELF_REFRESH: '0', MINSPEC_DRAIN_RUN_DIR: path.join(root, 'norun') },
+      });
+      expect(res.status, res.stderr).toBe(0);
+      return { out: res.stderr, feature };
+    };
+
+    it('run from a linked worktree: reports the real primary, never the worktree it runs from', () => {
+      withRepo((root, primary) => {
+        const { out, feature } = syncFromLinkedWorktree(root, primary);
+        expect(out).toContain(`PARKED PRIMARY ${primary} `);
+        expect(out).not.toContain(`'${feature}'`);
+        expect(out).not.toContain(`PARKED PRIMARY ${feature}`);
+      });
+    });
+
+    it('run from a linked worktree: silent when the primary is on the default branch', () => {
+      withRepo((root, primary, sibling) => {
+        git(primary, 'worktree', 'remove', sibling);
+        git(primary, 'switch', '-q', 'main');
+        const { out } = syncFromLinkedWorktree(root, primary);
+        expect(out).not.toContain('PARKED PRIMARY');
+      });
+    });
+
+    it('is silent when the primary is on the default branch', () => {
+      withRepo((_root, primary, sibling) => {
+        expect(syncStderr(primary), 'control: parked, so reported').toContain('PARKED PRIMARY');
+        // The sibling holds `main`, and one branch belongs in one worktree. git 2.43 lets
+        // `checkout -B main` break that rule and git 2.56 refuses it, so free the branch first.
+        git(primary, 'worktree', 'remove', sibling);
+        git(primary, 'switch', '-q', 'main');
+        expect(git(primary, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('main');
+        expect(syncStderr(primary)).not.toContain('PARKED PRIMARY');
+      });
+    });
+  });
+
+  describe('a guard that holds back a stale checkout says so (#4234)', () => {
+    const withStale = (check: (primary: string, sibling: string, c1: string) => void): void => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'staleskip-'));
+      try {
+        const { primary, sibling, c1 } = buildRepo(root);
+        check(primary, sibling, c1);
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    };
+
+    const skipLines = (primary: string, checkout: string): string[] => {
+      const res = spawnSync('bash', [path.join(primary, 'scripts', 'drain-inbox.sh'), '--sync-checkouts'], {
+        encoding: 'utf-8',
+        env: { ...process.env, MINSPEC_DRAIN_SELF_REFRESH: '0', MINSPEC_DRAIN_RUN_DIR: path.join(primary, '..', 'norun') },
+      });
+      expect(res.status, res.stderr).toBe(0);
+      return res.stderr.split('\n').filter((l) => l.includes(`SKIPPED stale checkout ${checkout} `));
+    };
+
+    const onlyRecord = (checkout: string): string => {
+      const sdir = path.join(checkout, '.minspec', 'sessions');
+      const names = fs.readdirSync(sdir);
+      expect(names).toHaveLength(1);
+      return path.join(sdir, names[0]);
+    };
+
+    it('G3: names the live session record that claims it, and leaves the checkout where it is', () => {
+      withStale((primary, sibling, c1) => {
+        writeLiveClaim(sibling, sibling);
+        const lines = skipLines(primary, sibling);
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain('behind origin/main by 1 commit(s)');
+        expect(lines[0]).toContain('G3: claimed by 1 live session record(s)');
+        expect(lines[0]).toContain(onlyRecord(sibling));
+        expect(git(sibling, 'rev-parse', 'HEAD')).toBe(c1);
+      });
+    });
+
+    it('G3: says why when no record claims it but dormancy cannot be proved', () => {
+      withStale((primary, sibling) => {
+        expect(skipLines(primary, sibling)[0]).toContain('G3: no session record in any worktree');
+        const sdir = path.join(primary, '.minspec', 'sessions');
+        fs.mkdirSync(sdir, { recursive: true });
+        fs.writeFileSync(path.join(sdir, 'bad.session.json'), '{ not json');
+        expect(skipLines(primary, sibling)[0]).toContain(
+          `G3: malformed session record ${path.join(sdir, 'bad.session.json')}`,
+        );
+      });
+    });
+
+    it('G1: names the branch of an off-main checkout', () => {
+      withStale((primary, sibling) => {
+        git(sibling, 'checkout', '-q', '-b', 'feature');
+        const lines = skipLines(primary, sibling);
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain('G1: not on main (HEAD: feature)');
+      });
+    });
+
+    it('G2: names an uncommitted path', () => {
+      withStale((primary, sibling) => {
+        fs.writeFileSync(path.join(sibling, 'dirty.txt'), 'uncommitted');
+        const lines = skipLines(primary, sibling);
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain('G2: uncommitted changes, first: ?? dirty.txt');
+      });
+    });
+
+    it('G4: reports local commits, and does not move the checkout', () => {
+      withStale((primary, sibling) => {
+        writeLiveClaim(primary, primary);
+        fs.writeFileSync(path.join(sibling, 'local.txt'), 'local');
+        git(sibling, 'add', 'local.txt');
+        git(sibling, 'commit', '-q', '-m', 'local');
+        const head = git(sibling, 'rev-parse', 'HEAD');
+        const lines = skipLines(primary, sibling);
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain('G4: HEAD has local commits');
+        expect(git(sibling, 'rev-parse', 'HEAD')).toBe(head);
+      });
+    });
+
+    it('is silent for a held checkout that is not behind', () => {
+      withStale((primary, sibling) => {
+        git(sibling, 'merge', '-q', '--ff-only', 'origin/main');
+        writeLiveClaim(sibling, sibling);
+        expect(skipLines(primary, sibling)).toEqual([]);
+      });
+    });
   });
 
   it('kill-switch MINSPEC_DRAIN_GATED_FF=0 disables all ff (dormant sibling stays stale)', () => {

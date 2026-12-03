@@ -153,7 +153,7 @@ if [ "$WITH_COVERAGE" -eq 1 ]; then
   # Coverage thresholds come from .minspec/config.json (coverage.minimumPercentage),
   # read by vitest.config.ts — NOT from a VS Code setting, so a headless run and the
   # Testing panel's coverage profile gate on the same number.
-  run_suite "MinSpec · Vitest (+coverage)" vitest "$MINSPEC_ROOT" npx vitest run --coverage
+  run_suite "MinSpec · Vitest (+coverage)" vitest "$MINSPEC_ROOT" npx vitest run --coverage --coverage.reportsDirectory=.vitest-coverage
 else
   run_suite "MinSpec · Vitest" vitest "$MINSPEC_ROOT" npx vitest run
 fi
@@ -163,8 +163,9 @@ run_suite "MinSpec · Python hooks" python "$MINSPEC_ROOT" \
 
 # A SECOND Python suite, in a different tree. `unittest discover` takes exactly one
 # start directory and VS Code's Python controller is configured with `-s scripts/hooks`,
-# so these 14 cases are invisible to the Testing panel AND were running nowhere at all —
-# no workflow, no npm script, no githook. They cannot simply be moved next to the others:
+# so these cases are invisible to the Testing panel. CI runs them (and both scripts/hooks
+# suites) via packages/minspec/tests/python-hook-suites.test.ts under `npx vitest` (#1158),
+# failing closed on empty discovery. They cannot simply be moved next to the others:
 # the file binds session-title.py and session-title.sh via os.path.dirname(__file__), so
 # relocating it breaks every case. Running it as its own suite is the honest fix; panel
 # parity is a separate problem.
@@ -184,6 +185,9 @@ run_suite "MinSpec · Testing-panel discovery" other "$MINSPEC_ROOT" \
 # `node --test` (no args) used for tee-proxy below.
 run_suite "MinSpec · node:test (ai-review guard)" node "$MINSPEC_ROOT" \
   bash -c 'node --test .github/scripts/*.test.js'
+
+run_suite "MinSpec · node:test (scripts/lib)" node "$MINSPEC_ROOT" \
+  bash -c 'node --test scripts/lib/*.test.mjs'
 
 if [ "$WITH_E2E" -eq 1 ]; then
   # Downloads and spawns a real VS Code, so it needs a display (or xvfb-run) and a

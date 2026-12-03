@@ -75,9 +75,10 @@ function setupPrimary(root: string): { origin: string; primary: string } {
   return { origin, primary };
 }
 
-function run(primary: string): { status: number | null; out: string } {
+function run(primary: string, env: Record<string, string> = {}): { status: number | null; out: string } {
   const r = spawnSync('bash', [path.join(primary, 'scripts', 'check-primaries-clean.sh')], {
     encoding: 'utf-8',
+    env: { ...process.env, ...env },
   });
   return { status: r.status, out: `${r.stdout || ''}${r.stderr || ''}` };
 }
@@ -203,6 +204,204 @@ describe('check-primaries-clean.sh: LANDED-ON-BRANCH vs ORPHAN (#2068)', () => {
       expect(out).not.toContain('LANDED-ON-BRANCH  orphan.md');
       expect(status).toBe(1);
     } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('check-primaries-clean.sh: untracked DIRECTORY classification (#1650)', () => {
+  /** Land `files` (relative to repo root) on main from another clone; primary fetches but does not pull. */
+  function landOnMain(root: string, origin: string, primary: string, files: Record<string, string>): void {
+    const lander = path.join(root, 'lander');
+    git(root, 'clone', origin, lander);
+    for (const [rel, content] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(lander, rel)), { recursive: true });
+      fs.writeFileSync(path.join(lander, rel), content);
+    }
+    git(lander, 'add', '.');
+    git(lander, 'commit', '-m', 'land dir');
+    git(lander, 'push', 'origin', 'main');
+    git(primary, 'fetch', 'origin');
+  }
+
+  function writeLocal(primary: string, files: Record<string, string>): void {
+    for (const [rel, content] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(primary, rel)), { recursive: true });
+      fs.writeFileSync(path.join(primary, rel), content);
+    }
+  }
+
+  const FILES = { 'newdir/a.json': '{"a":1}\n', 'newdir/sub/b.json': '{"b":2}\n' };
+
+  it('directory whose files are all byte-identical to origin/main is REDUNDANT, with no cmp error', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-primaries-dir-red-'));
+    try {
+      const { origin, primary } = setupPrimary(root);
+      landOnMain(root, origin, primary, FILES);
+      writeLocal(primary, FILES);
+      const { out } = run(primary);
+      expect(out).toContain('REDUNDANT  newdir/');
+      expect(out).not.toMatch(/ORPHAN\s+newdir\//);
+      expect(out).not.toContain('Is a directory');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('BASE regression proof: the pre-fix script reports the same directory ORPHAN', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-primaries-dir-base-'));
+    try {
+      const { origin, primary } = setupPrimary(root);
+      landOnMain(root, origin, primary, FILES);
+      writeLocal(primary, FILES);
+      fs.copyFileSync(BASE_SCRIPT, path.join(primary, 'scripts', 'check-primaries-clean.sh'));
+      const { out } = run(primary);
+      expect(out).toMatch(/ORPHAN\s+newdir\//);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('directory with one altered file is ORPHAN', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-primaries-dir-orph-'));
+    try {
+      const { origin, primary } = setupPrimary(root);
+      landOnMain(root, origin, primary, FILES);
+      writeLocal(primary, { ...FILES, 'newdir/sub/b.json': '{"b":999}\n' });
+      const { out } = run(primary);
+      expect(out).toMatch(/ORPHAN\s+newdir\//);
+      expect(out).not.toContain('REDUNDANT  newdir/');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('directory with an extra file absent on origin/main is ORPHAN', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-primaries-dir-extra-'));
+    try {
+      const { origin, primary } = setupPrimary(root);
+      landOnMain(root, origin, primary, FILES);
+      writeLocal(primary, { ...FILES, 'newdir/extra.json': 'new\n' });
+      const { out } = run(primary);
+      expect(out).toMatch(/ORPHAN\s+newdir\//);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('a comparison that cannot run reports UNKNOWN, not ORPHAN', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-primaries-dir-unk-'));
+    try {
+      const { origin, primary } = setupPrimary(root);
+      landOnMain(root, origin, primary, FILES);
+      writeLocal(primary, FILES);
+      // A FIFO inside the directory is not a regular file: it cannot be hashed.
+      execFileSync('mkfifo', [path.join(primary, 'newdir', 'pipe')]);
+      const { status, out } = run(primary);
+      expect(out).toMatch(/UNKNOWN\s+newdir\/.*could not compare.*non-regular entry newdir\/pipe/);
+      expect(out).not.toMatch(/ORPHAN\s+newdir\//);
+      expect(out).not.toContain('REDUNDANT  newdir/');
+      expect(status).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves no temp file behind when a directory holds a file absent at the ref', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-primaries-dir-leak-'));
+    try {
+      const { origin, primary } = setupPrimary(root);
+      landOnMain(root, origin, primary, FILES);
+      writeLocal(primary, { ...FILES, 'newdir/extra.json': 'new\n' });
+      const tmp = path.join(root, 'tmp');
+      fs.mkdirSync(tmp);
+      const { out } = run(primary, { TMPDIR: tmp });
+      expect(out).toMatch(/ORPHAN\s+newdir\//);
+      expect(fs.readdirSync(tmp)).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('a failed mktemp reports UNKNOWN and exits non-zero, never OK', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-primaries-mktemp-'));
+    try {
+      const { primary } = setupPrimary(root);
+      const { status, out } = run(primary, { TMPDIR: path.join(root, 'missing') });
+      expect(out).toMatch(/WARN\s+myrepo.*UNKNOWN: cannot create a temp file/);
+      expect(out).not.toMatch(/OK\s+myrepo/);
+      expect(status).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('reads the unreadable-directory warning even when git would translate it', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-primaries-locale-'));
+    try {
+      const { primary } = setupPrimary(root);
+      // A git shim that, like a translated git, words the status warning in
+      // English only under LC_ALL=C. Everything else goes to the real git.
+      const realGit = execFileSync('bash', ['-c', 'command -v git'], { encoding: 'utf-8' }).trim();
+      const bin = path.join(root, 'bin');
+      fs.mkdirSync(bin);
+      fs.writeFileSync(
+        path.join(bin, 'git'),
+        `#!/usr/bin/env bash
+if [ "$3" = status ]; then
+  if [ "\${LC_ALL:-}" = C ]; then
+    echo "warning: could not open directory 'locked/': Permission denied" >&2
+  else
+    echo "avertissement : impossible d'ouvrir le répertoire 'locked/'" >&2
+  fi
+fi
+exec "${realGit}" "$@"
+`,
+        { mode: 0o755 },
+      );
+      const { status, out } = run(primary, { PATH: `${bin}:${process.env.PATH}`, LC_ALL: 'fr_FR.UTF-8' });
+      expect(out).toMatch(/UNKNOWN\s+locked\//);
+      expect(status).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // chmod 000 is a no-op for root, so a root-run job never exercises these two.
+  const isRoot = process.getuid?.() === 0;
+
+  it.skipIf(isRoot)('a directory with an unreadable SUBDIRECTORY is UNKNOWN, not REDUNDANT', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-primaries-dir-sub-'));
+    const locked = path.join(root, 'myrepo', 'newdir', 'sub');
+    try {
+      const { origin, primary } = setupPrimary(root);
+      landOnMain(root, origin, primary, FILES);
+      writeLocal(primary, FILES);
+      fs.chmodSync(locked, 0o000);
+      const { status, out } = run(primary);
+      expect(out).toMatch(/UNKNOWN\s+newdir\/.*could not compare/);
+      expect(out).not.toContain('REDUNDANT  newdir/');
+      expect(status).toBe(1);
+    } finally {
+      fs.chmodSync(locked, 0o755);
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(isRoot)('an unreadable TOP-LEVEL directory is UNKNOWN, not REDUNDANT', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-primaries-dir-top-'));
+    const locked = path.join(root, 'myrepo', 'newdir');
+    try {
+      const { origin, primary } = setupPrimary(root);
+      landOnMain(root, origin, primary, FILES);
+      writeLocal(primary, FILES);
+      fs.chmodSync(locked, 0o000);
+      const { status, out } = run(primary);
+      expect(out).not.toContain('REDUNDANT  newdir/');
+      expect(out).toMatch(/UNKNOWN\s+newdir\/.*could not compare/);
+      expect(status).toBe(1);
+    } finally {
+      fs.chmodSync(locked, 0o755);
       fs.rmSync(root, { recursive: true, force: true });
     }
   });

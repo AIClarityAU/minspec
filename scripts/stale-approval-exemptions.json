@@ -1,0 +1,4 @@
+{
+  "_comment": "Rule 30 (#1227) known-debt list. Specs whose committed approval sidecar was already stale on main when the rule landed (edited after approval, sidecar never refreshed). Re-approving is a human act (MinSpec: Approve Spec), so these downgrade to a visible WARN instead of stranding the build. Every entry needs a reason; an entry that is no longer stale warns so the list cannot rot. Remove each entry once the spec is re-approved.",
+  "exemptions": []
+}
