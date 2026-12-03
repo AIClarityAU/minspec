@@ -365,18 +365,36 @@ outside `.minspec/approvals/`, so writing it never voids or rewrites a sign-off 
 INV-5). The term is "written against" on purpose: approval records already use
 `baselineBlob` for the approved bytes, a different thing.
 
-**Derived baseline.** With no record, the adapter walks `git log --format=%H --
-<requirements.md>` newest first, computes `specHash` of each version with `git show`, and
-takes the newest commit whose version hashes equal to the current file and whose parent's
-does not. That is "the last commit that changed its canonical content" and ignores
-lifecycle-only commits, which `stripLifecycle` removes from the hash. The walk is capped at
-200 commits; past the cap, or with no history, the result is `unknown` with the reason.
+**Where the git reads live.** In the graph adapter, `artifact-graph.ts` (an `affects:` file),
+in its spec-freshness section; no separate module. Only the `check` that
+`buildArtifactGraphWithCheck` returns starts git; `buildArtifactGraph` starts none.
 
-**Inputs.** `git diff --name-only <baseline> <head>` intersected with the spec's
-`implements:` and `affects:`, and `specHash` of each `depends_on` target's primary file at
-the baseline and now. A shallow clone (`git rev-parse --is-shallow-repository`), a baseline
-commit missing from the object store, or a spec file git does not track each set
-`unknownWhy`. Results are cached per (spec path, HEAD sha) for the life of the adapter call.
+**Derived baseline.** With no record, the adapter first refuses a partial clone from
+`git config` alone (an object read there could fetch) and a shallow clone
+(`git rev-parse --is-shallow-repository`). It then reads the history once, in memory:
+`git rev-list --parents HEAD` for the commit graph, and one `git diff-tree --stdin --root -r
+--no-renames` over every commit against its first parent, limited to `**/*.md`, for which
+object each markdown path holds at each commit. `git log -- <path>` is not used because its
+history simplification drops merges that match one parent. From HEAD the walk steps to any
+parent whose version of the spec hashes equal (`specHash`, read through one
+`git cat-file --batch` process) to the current file, and stops when none does: that commit is
+"the last commit that changed its canonical content", and lifecycle-only commits, which
+`stripLifecycle` removes from the hash, are passed over. A merge is followed into the branch
+that wrote the text; a move (the same content deleted elsewhere in the commit that adds it) is
+followed to the old path. There is no commit cap: the history is read once whatever its
+length, and the whole check is bounded by a 30-second timeout and a 256 MiB output ceiling.
+A spec git does not track, a current text that is not committed, a merge the walk cannot
+follow, a timeout, or no commits at all each give `unknown` with the reason.
+
+**Inputs.** For each `implements:` and `affects:` path, the object id at the baseline and at
+HEAD (one `git cat-file --batch-check`), plus uncommitted and untracked edits from
+`git status --porcelain=v1 -z --untracked-files=all`: a path is changed if either differs.
+`git ls-files -v -s` marks paths git is told to ignore edits to (assume-unchanged, or
+skip-worktree with the file on disk) and submodules; those read `unknown` rather than
+unchanged. Each `depends_on` target's primary file is hashed with `specHash` at the baseline
+and now. Every git call is argv-only, untrusted paths go on stdin, repository-redirecting
+`GIT_*` variables are scrubbed, optional locks are off, and nothing fetches. The history read
+is cached per (repository, HEAD sha); if HEAD moves during the check, the result is `unknown`.
 
 **Only for `planning`.** The adapter computes freshness only for specs deriving `planning`.
 Specs in any other state get no `freshness` field, and the resolver treats an absent field as

@@ -218,6 +218,7 @@ vi.mock('../src/views/status-bar', async (importOriginal) => ({
 vi.mock('../src/commands/next-task', () => ({
   nextTaskCommand: vi.fn(() => vi.fn()),
   computeNextTask: vi.fn(() => null),
+  createNextTaskRefresh: vi.fn(() => vi.fn()),
 }));
 vi.mock('../src/views/spec-panel', () => ({
   SpecPanel: vi.fn(function () { return mockSpecPanel; }),

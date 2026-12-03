@@ -11,5 +11,6 @@ export * from './rework'; // SPEC-017 M1 — reworkPct
 export * from './trust-model'; // SPEC-017 Slice 6 — TrustChartModel + renderTrustChart
 export * from './review-signals';
 export * from './next-task';
+export * from './spec-freshness'; // SPEC-134 FR-16 - stale / fresh / unknown
 export * from './project-prefix'; // DR-053 — cross-project reference prefixes (#500)
 export * from './contracts'; // DR-041 — Approvable union (#325)

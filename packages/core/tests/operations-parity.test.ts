@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { specHash } from '@aiclarity/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { approveSpec, getApprovalStatus } from '../../minspec/src/lib/approval';
-import { buildArtifactGraph } from '../../minspec/src/lib/artifact-graph';
+import { buildCheckedArtifactGraph } from '../../minspec/src/lib/artifact-graph';
 import { deriveStatus, explicitTerminalOf } from '../../minspec/src/lib/lifecycle';
 import { parseSpec } from '../../minspec/src/lib/spec';
 import { loadConfig } from '../../minspec/src/lib/config';
@@ -140,8 +140,8 @@ describe('status and next parity (FR-5, FR-2)', () => {
     expect(byId('SPEC-901').approval).toBe('approved');
   });
 
-  it('next equals resolveNextTask and its label, and matches scripts/next-task.ts', () => {
-    const task = resolveNextTask(buildArtifactGraph(project));
+  it('next equals resolveNextTask and its label, and matches scripts/next-task.ts', async () => {
+    const task = resolveNextTask(await buildCheckedArtifactGraph(project));
     const r = runCore(bundle, ['next', '--root', project]);
     expect(r.status).toBe(0);
     expect(r.json.data.task).toEqual(JSON.parse(JSON.stringify(task)));
@@ -154,6 +154,22 @@ describe('status and next parity (FR-5, FR-2)', () => {
     expect(first.task).toEqual(r.json.data.task);
     expect(first.label).toBe(r.json.data.label);
   }, 60_000);
+
+  it('next checks spec freshness, so its reason is never "not checked yet" (SPEC-134 FR-17)', () => {
+    const dir = join(work, 'freshness');
+    mkdirSync(join(dir, '.minspec'), { recursive: true });
+    mkdirSync(join(dir, 'specs'), { recursive: true });
+    const file = join(dir, 'specs', 'p.md');
+    const phases = 'phases:\n  specify: done\n  plan: in-progress\n  implement: pending\n';
+    writeFileSync(file, `---\nid: SPEC-910\nstatus: planning\n${phases}---\n\n# P\n`);
+    approveSpec(dir, file, 'T2', 'dev@example.com');
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    const r = runCore(bundle, ['next', '--root', dir]);
+    expect(r.status).toBe(0);
+    expect(r.json.data.task.kind).toBe('phase-action');
+    expect(r.json.data.task.evidence.explanation).toContain('this repository has no commits');
+    expect(r.json.data.task.evidence.explanation).not.toContain('not checked yet');
+  });
 
   it('a folder without .minspec/ is refused for status and next', () => {
     const bare = join(work, 'bare');

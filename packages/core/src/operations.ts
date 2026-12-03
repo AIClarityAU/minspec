@@ -16,7 +16,7 @@ import {
 import { assertOwnershipDeclaredForAdvance } from '../../minspec/src/lib/ownership-advance-guard';
 import { isTerminalSpecStatus } from '../../minspec/src/lib/spec-vocabulary';
 import { formatNextTaskLabel, resolveNextTask } from '../../shared/src/next-task';
-import { buildArtifactGraph } from '../../minspec/src/lib/artifact-graph';
+import { buildCheckedArtifactGraph } from '../../minspec/src/lib/artifact-graph';
 import { deriveStatus, explicitTerminalOf } from '../../minspec/src/lib/lifecycle';
 import { advanceSpecToImplementing, parseSpec, readSpecFile } from '../../minspec/src/lib/spec';
 import { loadConfig } from '../../minspec/src/lib/config';
@@ -165,7 +165,7 @@ const statusOperation: Operation = {
   effect: 'read-only',
   async run(ctx) {
     const specs = listSpecs(ctx.root).map((s) => {
-      // Same derivation as buildArtifactGraph: the literal `status:` line is never the answer.
+      // Same derivation as the artifact graph: the literal `status:` line is never the answer.
       const fm = parseSpec(fs.readFileSync(s.filePath, 'utf8')).frontmatter;
       const approval = getApprovalStatus(ctx.root, s.filePath);
       return {
@@ -189,7 +189,7 @@ const nextOperation: Operation = {
   input: noArgs,
   effect: 'read-only',
   async run(ctx) {
-    const task = resolveNextTask(buildArtifactGraph(ctx.root));
+    const task = resolveNextTask(await buildCheckedArtifactGraph(ctx.root));
     return { outcome: 'pass', data: { task, label: formatNextTaskLabel(task) } };
   },
 };

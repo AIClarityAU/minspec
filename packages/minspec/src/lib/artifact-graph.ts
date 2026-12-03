@@ -20,11 +20,25 @@
  * Edges (FR-13: `depends_on` / `supersedes` / `relates_to`) are passed through
  * FAITHFULLY, including danglers — the resolver detects danglers as corruption;
  * the adapter must not pre-filter (it would hide a real "state unclear").
+ *
+ * The one process this file starts is local, read-only git, in the SPEC FRESHNESS section
+ * at the end (SPEC-134 FR-16/FR-17). It starts only from the `check` that
+ * `buildArtifactGraphWithCheck` returns (and `buildCheckedArtifactGraph`, which calls it);
+ * `buildArtifactGraph`, which activation calls, starts none.
  */
 
+import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
+import {
+  assessFreshness,
+  FRESHNESS_NOT_CHECKED,
+  specHash,
+} from '@aiclarity/shared';
 import type {
+  Freshness,
+  FreshnessFile,
+  FreshnessTarget,
   ArtifactGraph,
   EpicNode,
   SpecNode,
@@ -45,7 +59,8 @@ import { parseSpec, type ParsedSpec, type SpecStatus } from './spec';
 import { getCurrentPhase } from './lifecycle';
 import { deriveStatus, explicitTerminalOf, type ExplicitTerminal } from './lifecycle';
 import { getApprovalStatus, type ApprovalStatus } from './approval';
-import { isTerminalSpecStatus } from './spec-vocabulary';
+import { isTerminalSpecStatus, stripInlineComment } from './spec-vocabulary';
+import { fmListField } from './spec-validator';
 
 // ───────────────────────────────────────────────────────────────────────────
 // Status-enum mapping tables — STRICT 1:1 (INV-FIDELITY).
@@ -484,6 +499,94 @@ function readImplementHole(disc: DiscoveredSpecFile): ImplementHole | undefined 
 }
 
 // ───────────────────────────────────────────────────────────────────────────
+// Freshness inputs (SPEC-134 FR-16, FR-17).
+//
+// What an approved, unbuilt spec says it touches and depends on. `fmListField` reads the
+// lists. It can return only part of a list written in a form it does not handle, such as a
+// list split over lines or a path with a space in it. Nothing checks the missing part, so
+// the spec could read `fresh` wrongly. `listField` therefore counts the entries itself and
+// reports any difference as a problem, which can never read `fresh` (INV-2).
+// ───────────────────────────────────────────────────────────────────────────
+
+interface ListField {
+  readonly present: boolean;
+  /** True for `key: [...]` on one line. */
+  readonly inline: boolean;
+  readonly entries: readonly string[];
+  /** False when `entries` may not be the whole list. */
+  readonly complete: boolean;
+}
+
+function listField(raw: string, key: string): ListField {
+  const lines = frontmatterBlock(raw).split('\n');
+  const keyLine = new RegExp(`^${key}[ \\t]*:(.*)$`);
+  const at = lines.findIndex((l) => keyLine.test(l));
+  if (at < 0) return { present: false, inline: false, entries: [], complete: true };
+
+  const entries = fmListField(raw, key);
+  const value = stripInlineComment(keyLine.exec(lines[at])?.[1] ?? '').trim();
+  const once = lines.filter((l) => keyLine.test(l)).length === 1;
+  // Everything under the key, up to the next top-level key. Blank and comment lines hold no data.
+  const rest = lines.slice(at + 1);
+  const end = rest.findIndex((l) => /^[^\s#-]/.test(l));
+  const below = (end < 0 ? rest : rest.slice(0, end)).filter((l) => !/^[ \t]*(#.*)?$/.test(l));
+
+  if (value === '') {
+    const complete = once && entries.length > 0 && below.length === entries.length;
+    return { present: true, inline: false, entries, complete };
+  }
+  const list = /^\[([^[\]]*)\]$/.exec(value);
+  const expected = (list ? list[1] : value)
+    .split(',')
+    .map((e) => e.trim().replace(/^["']+|["']+$/g, ''))
+    .filter((e) => e !== '');
+  const complete =
+    once && below.length === 0 && expected.length === entries.length && expected.every((e, i) => e === entries[i]);
+  return { present: true, inline: list !== null, entries, complete };
+}
+
+/** What to check for one spec. `filesById` holds every file that claims an artifact id. */
+function freshnessRequest(
+  id: string,
+  disc: DiscoveredSpecFile,
+  filesById: ReadonlyMap<string, readonly string[]>,
+): FreshnessRequest {
+  const raw = disc.parsed.raw;
+  const problems: string[] = [];
+
+  const owned = (['implements', 'affects'] as const).map((key) => ({ key, ...listField(raw, key) }));
+  for (const field of owned) {
+    if (!field.complete) problems.push(`its ${field.key}: list could not be read in full`);
+  }
+  // Neither key is "not stated", not "none": nothing was compared, so this is not fresh.
+  if (owned.every((field) => !field.present)) problems.push('it has no implements: or affects: list');
+  const files = [...new Set(owned.flatMap((field) => field.entries))].filter((f) => f !== 'none');
+
+  // FR-1: no key means "not stated", and only `[]` means "depends on nothing".
+  const dependsOn = listField(raw, 'depends_on');
+  const readable = dependsOn.present && dependsOn.inline && dependsOn.complete;
+  if (!dependsOn.present) problems.push('it has no depends_on: statement');
+  else if (!readable) problems.push('its depends_on: statement could not be read as a one-line list');
+
+  const targets: FreshnessRequestTarget[] = [];
+  for (const target of new Set(dependsOn.entries)) {
+    const found = filesById.get(target) ?? [];
+    if (found.length === 1) targets.push({ id: target, file: found[0] });
+    else if (found.length > 1) targets.push({ id: target, unreadable: 'more than one file has this id' });
+    // In an unreadable statement a stray word may not be an id. The problem above covers it.
+    else if (readable) targets.push({ id: target, unreadable: 'no spec, decision record or epic has this id' });
+  }
+  return { id, specFile: disc.filePath, files, targets, problems };
+}
+
+const NOT_CHECKED: Freshness = assessFreshness({
+  baseline: null,
+  files: [],
+  targets: [],
+  problems: [FRESHNESS_NOT_CHECKED],
+});
+
+// ───────────────────────────────────────────────────────────────────────────
 // Public adapter API.
 // ───────────────────────────────────────────────────────────────────────────
 
@@ -506,8 +609,47 @@ export function artifactFileIndex(rootDir: string): Map<string, string> {
  * Pure mapping over the existing readers + the project's own `deriveStatus`.
  * Missing dirs ⇒ empty arrays (INV-DEGRADE). Never throws on a well-formed call;
  * the caller still wraps it in try/catch for defense-in-depth.
+ *
+ * Starts no git process, so activation can call it: every spec that derives `planning`
+ * reads `unknown`, "not checked yet" (SPEC-134 FR-17). `buildCheckedArtifactGraph` checks.
  */
 export function buildArtifactGraph(rootDir: string): ArtifactGraph {
+  return scanArtifacts(rootDir).graph;
+}
+
+/** The unchecked graph now, and a function that checks its freshness later. */
+export interface GraphWithCheck {
+  readonly graph: ArtifactGraph;
+  readonly check: () => Promise<ArtifactGraph>;
+}
+
+/**
+ * One scan that serves both paints of a refresh. The scan is synchronous, and slow in a
+ * large workspace, so the refresh must not repeat it. Git starts only when `check` is called.
+ */
+export function buildArtifactGraphWithCheck(rootDir: string): GraphWithCheck {
+  const { graph, requests } = scanArtifacts(rootDir);
+  const check = async (): Promise<ArtifactGraph> => {
+    const checked = await readSpecFreshness(rootDir, requests);
+    return {
+      ...graph,
+      specs: graph.specs.map((s) => (s.freshness ? { ...s, freshness: checked.get(s.id) ?? s.freshness } : s)),
+    };
+  };
+  return { graph, check };
+}
+
+/**
+ * The same graph, with each `planning` spec's freshness read from local git (SPEC-134
+ * FR-16, FR-17). For explicit commands and the debounced refresh, never for activation.
+ * A failed git read never rejects; it gives those specs `unknown` and a reason.
+ */
+export async function buildCheckedArtifactGraph(rootDir: string): Promise<ArtifactGraph> {
+  return buildArtifactGraphWithCheck(rootDir).check();
+}
+
+/** One scan gives both the graph and what to check, so the two describe the same files. */
+function scanArtifacts(rootDir: string): { graph: ArtifactGraph; requests: FreshnessRequest[] } {
   const goalRanks = buildGoalRankMap(rootDir);
   const edges: Edge[] = [];
 
@@ -544,9 +686,20 @@ export function buildArtifactGraph(rootDir: string): ArtifactGraph {
     });
   }
 
+  const adrSummaries = listAdrs(rootDir);
+  const discovered = discoverSpecs(rootDir);
+
+  // Every file claiming each id, so a duplicate id is seen rather than one being picked.
+  const filesById = new Map<string, string[]>();
+  const claim = (id: string, file: string) => filesById.set(id, [...(filesById.get(id) ?? []), file]);
+  for (const e of epicSummaries) claim(e.id, e.filePath);
+  for (const a of adrSummaries) claim(a.id, a.filePath);
+  for (const [id, disc] of discovered) claim(id, disc.filePath);
+
   // ── Specs ──────────────────────────────────────────────────────────────
   const specs: SpecNode[] = [];
-  for (const [id, disc] of discoverSpecs(rootDir)) {
+  const requests: FreshnessRequest[] = [];
+  for (const [id, disc] of discovered) {
     const fm = disc.parsed.frontmatter;
     const fmBlock = frontmatterBlock(disc.parsed.raw);
 
@@ -554,6 +707,11 @@ export function buildArtifactGraph(rootDir: string): ArtifactGraph {
     const approvalState: ApprovalStatus = getApprovalStatus(rootDir, disc.filePath);
     const explicitTerminal: ExplicitTerminal = explicitTerminalOf(fm.status);
     const derived: SpecStatus = deriveStatus(fm.phases, approvalState, explicitTerminal);
+
+    // SPEC-134 FR-16: only an approved spec whose build has not started is checked. Read
+    // from `derived`, because SPEC_STATUS_MAP below folds `planning` into `implementing`.
+    const checkable = derived === 'planning';
+    if (checkable) requests.push(freshnessRequest(id, disc, filesById));
 
     edges.push(...edgesFrom(fmBlock, id));
     specs.push({
@@ -575,12 +733,13 @@ export function buildArtifactGraph(rootDir: string): ArtifactGraph {
       // (which DO trust the literal, by design since #440) would refuse this spec.
       // Same predicate those commands use, so the two surfaces can't drift again.
       literalStatusTerminal: isTerminalSpecStatus(fm.status),
+      ...(checkable ? { freshness: NOT_CHECKED } : {}),
     });
   }
 
   // ── ADRs ───────────────────────────────────────────────────────────────
   const adrs: AdrNode[] = [];
-  for (const a of listAdrs(rootDir)) {
+  for (const a of adrSummaries) {
     let fmBlock = '';
     try {
       fmBlock = frontmatterBlock(fs.readFileSync(a.filePath, 'utf-8'));
@@ -600,5 +759,594 @@ export function buildArtifactGraph(rootDir: string): ArtifactGraph {
   // Omit `edges` entirely when none found (the resolver handles absent).
   const graph: ArtifactGraph = { epics, specs, adrs };
   if (edges.length > 0) (graph as { edges?: Edge[] }).edges = edges;
-  return graph;
+  return { graph, requests };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Spec freshness: the adapter's git reads (SPEC-134 design.md, Freshness).
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * SPEC FRESHNESS - the local git reader behind spec freshness - SPEC-134 (specify just in time) FR-15 to FR-17.
+ *
+ * It gathers what `assessFreshness` (`@aiclarity/shared`) decides on. It makes no decision
+ * itself, and it never throws: a failed read becomes a named reason, which reads `unknown`.
+ *
+ * RULES:
+ *   - LOCAL AND READ-ONLY. No command here fetches. In a partial clone, reading an object can
+ *     fetch it over the network, and git before 2.44 has no switch to stop that. So the clone
+ *     type is read from git config first, and a partial clone stops before any object is read.
+ *     Optional locks are off, so `status` does not rewrite the index.
+ *   - A FIXED NUMBER OF PROCESSES, however many specs there are. History is read once and
+ *     walked in memory, and one `cat-file --batch` process serves every object.
+ *   - ASYNCHRONOUS, and off unless the caller asks (`buildCheckedArtifactGraph`). Activation
+ *     never asks (FR-17).
+ *   - THE WORKING TREE COUNTS. A file is changed if it differs between the baseline and HEAD,
+ *     or has uncommitted edits. Targets are read from disk.
+ *
+ * The baseline is always derived for now: no recorded baseline exists yet (FR-15, FR-19).
+ */
+
+/** One approved, unbuilt spec to check. */
+export interface FreshnessRequest {
+  readonly id: string;
+  /** Absolute path of the spec file that approval covers. */
+  readonly specFile: string;
+  /** Paths from `implements:` and `affects:`, relative to the project root. */
+  readonly files: readonly string[];
+  readonly targets: readonly FreshnessRequestTarget[];
+  /** What the frontmatter itself left unreadable or unsaid. */
+  readonly problems: readonly string[];
+}
+
+/** A `depends_on` id, with its absolute file path, or why it has none. */
+export type FreshnessRequestTarget =
+  | { readonly id: string; readonly file: string }
+  | { readonly id: string; readonly unreadable: string };
+
+const TIMEOUT_MS = 30_000;
+const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
+
+/** A failed read whose message is the reason shown to the user. */
+class Unreadable extends Error {}
+
+// ─── Running git ─────────────────────────────────────────────────────────────
+
+/** Variables that point git at another repository, as set inside a git hook. */
+const REPO_ENV = [
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_COMMON_DIR',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_NAMESPACE',
+  'GIT_PREFIX',
+  'GIT_SHALLOW_FILE',
+  'GIT_GRAFT_FILE',
+];
+
+function gitEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const key of REPO_ENV) delete env[key];
+  // GIT_NO_LAZY_FETCH needs git 2.44; it only backs up the partial-clone check.
+  return { ...env, GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' };
+}
+
+interface Git {
+  readonly cwd: string;
+  readonly signal: AbortSignal;
+}
+
+function start(git: Git, args: readonly string[]): ChildProcessWithoutNullStreams {
+  const child = spawn('git', ['-c', 'core.fsmonitor=false', ...args], {
+    cwd: git.cwd,
+    env: gitEnv(),
+    signal: git.signal,
+    windowsHide: true,
+  });
+  // Git may exit before it has read all of its input. The exit code reports that.
+  child.stdin.on('error', () => undefined);
+  child.stderr.resume();
+  return child;
+}
+
+function run(git: Git, args: readonly string[], input = ''): Promise<{ code: number | null; out: string }> {
+  return new Promise((resolve, reject) => {
+    const child = start(git, args);
+    const chunks: Buffer[] = [];
+    let size = 0;
+    child.stdout.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_OUTPUT_BYTES) {
+        child.kill();
+        reject(new Unreadable('the git history is too large to check'));
+      } else {
+        chunks.push(chunk);
+      }
+    });
+    child.on('error', () => reject(new Unreadable('git could not be run')));
+    child.on('close', (code) => resolve({ code, out: Buffer.concat(chunks).toString('utf-8') }));
+    child.stdin.end(input);
+  });
+}
+
+async function read(git: Git, args: readonly string[], input?: string): Promise<string> {
+  const { code, out } = await run(git, args, input);
+  if (code !== 0) throw new Unreadable(`git ${args[0]} failed`);
+  return out;
+}
+
+/** One `git cat-file --batch` process that answers every object read, in order. */
+class ObjectReader {
+  private readonly child: ChildProcessWithoutNullStreams;
+  private readonly waiting: { resolve(content: string | null): void; reject(e: Error): void }[] = [];
+  private readonly cache = new Map<string, Promise<string | null>>();
+  private buffer: Buffer = Buffer.alloc(0);
+  private failure: Error | undefined;
+
+  constructor(git: Git) {
+    this.child = start(git, ['cat-file', '--batch']);
+    this.child.stdout.on('data', (chunk: Buffer) => {
+      this.buffer = Buffer.concat([this.buffer, chunk]);
+      this.drain();
+    });
+    this.child.on('error', () => this.fail(new Unreadable('git could not be run')));
+    this.child.on('close', () => this.fail(new Unreadable('git cat-file stopped early')));
+  }
+
+  /** The approval hash of an object (an id, or `<commit>:<path>`). Null when it is absent. */
+  hash(name: string): Promise<string | null> {
+    let found = this.cache.get(name);
+    if (!found) {
+      found = this.content(name).then((text) => (text === null ? null : specHash(text)));
+      this.cache.set(name, found);
+    }
+    return found;
+  }
+
+  close(): void {
+    this.child.stdin.end();
+  }
+
+  private content(name: string): Promise<string | null> {
+    return new Promise((resolve, reject) => {
+      if (this.failure) return reject(this.failure);
+      this.waiting.push({ resolve, reject });
+      this.child.stdin.write(`${name}\n`);
+    });
+  }
+
+  private drain(): void {
+    while (this.waiting.length > 0) {
+      const eol = this.buffer.indexOf(0x0a);
+      if (eol < 0) return;
+      const header = this.buffer.toString('utf-8', 0, eol);
+      const object = /^[0-9a-f]{40,64} blob (\d+)$/.exec(header);
+      if (object) {
+        const end = eol + 1 + Number(object[1]);
+        if (this.buffer.length < end + 1) return; // content plus its closing newline
+        const text = this.buffer.toString('utf-8', eol + 1, end);
+        this.buffer = this.buffer.subarray(end + 1);
+        this.waiting.shift()?.resolve(text);
+      } else if (header.endsWith(' missing')) {
+        this.buffer = this.buffer.subarray(eol + 1);
+        this.waiting.shift()?.resolve(null);
+      } else {
+        this.fail(new Unreadable('git returned something that is not a file'));
+        this.child.kill();
+        return;
+      }
+    }
+  }
+
+  private fail(error: Error): void {
+    this.failure ??= error;
+    for (const w of this.waiting.splice(0)) w.reject(this.failure);
+  }
+}
+
+// ─── The repository ──────────────────────────────────────────────────────────
+
+interface Repo extends Git {
+  readonly head: string;
+  /** The project root relative to the repository root: '' or 'dir/'. */
+  readonly prefix: string;
+}
+
+async function openRepo(rootDir: string, signal: AbortSignal): Promise<Repo> {
+  const here: Git = { cwd: rootDir, signal };
+  // FIRST, and from config alone: see LOCAL AND READ-ONLY above.
+  const partial = await run(here, [
+    'config',
+    '--get-regexp',
+    '^(extensions\\.partialclone|remote\\..*\\.(promisor|partialclonefilter))$',
+  ]);
+  if (partial.code === 0) {
+    throw new Unreadable('this is a partial clone, where reading history could use the network');
+  }
+  if (partial.code !== 1) throw new Unreadable('git config could not be read');
+
+  const where = await run(here, ['rev-parse', '--is-shallow-repository', '--show-prefix', '--show-toplevel']);
+  if (where.code !== 0) throw new Unreadable('this folder is not in a git working tree');
+  const [shallow, prefix, top] = where.out.split('\n');
+  if (shallow !== 'false') throw new Unreadable('this is a shallow clone, so its history is incomplete');
+  return { cwd: top, signal, prefix, head: await headOf({ cwd: top, signal }) };
+}
+
+async function headOf(git: Git): Promise<string> {
+  const { code, out } = await run(git, ['rev-parse', '--verify', '--quiet', 'HEAD']);
+  if (code !== 0) throw new Unreadable('this repository has no commits');
+  return out.trim();
+}
+
+// ─── History ─────────────────────────────────────────────────────────────────
+
+interface History {
+  readonly key: string;
+  readonly parents: ReadonlyMap<string, readonly string[]>;
+  /** Markdown path -> commit -> its object id after that commit, or null once deleted. */
+  readonly changes: ReadonlyMap<string, ReadonlyMap<string, string | null>>;
+  /** Commit -> the markdown files it deleted, each with its last object id. */
+  readonly deleted: ReadonlyMap<string, readonly { path: string; oid: string }[]>;
+}
+
+/** The last history read. A commit's history never changes, so HEAD is the whole key. */
+let cachedHistory: History | undefined;
+
+/**
+ * Read the commit graph, and every markdown change against each commit's FIRST parent.
+ *
+ * `git log -- <paths>` is not used: its history simplification drops merges that match one
+ * parent, and those are needed to know which version each commit holds.
+ */
+async function readHistory(repo: Repo): Promise<History> {
+  const key = `${repo.cwd}\0${repo.head}`;
+  if (cachedHistory?.key === key) return cachedHistory;
+
+  const parents = new Map<string, string[]>();
+  for (const line of (await read(repo, ['rev-list', '--parents', repo.head])).split('\n')) {
+    const [commit, ...rest] = line.split(' ');
+    if (commit) parents.set(commit, rest);
+  }
+
+  const pairs = [...parents].map(([commit, p]) => (p.length > 0 ? `${commit} ${p[0]}` : commit));
+  const raw = await read(
+    repo,
+    ['diff-tree', '--stdin', '--root', '-r', '-z', '--raw', '--no-abbrev', '--no-renames', '--', ':(top,glob)**/*.md'],
+    `${pairs.join('\n')}\n`,
+  );
+
+  const changes = new Map<string, Map<string, string | null>>();
+  const deleted = new Map<string, { path: string; oid: string }[]>();
+  const fields = raw.split('\0');
+  let commit = '';
+  for (let i = 0; i < fields.length; i++) {
+    const field = fields[i];
+    if (field === '') continue;
+    if (!field.startsWith(':')) {
+      commit = field;
+      continue;
+    }
+    // ":<old mode> <new mode> <old id> <new id> <status>", then the path.
+    const [, , oldId, newId] = field.split(' ');
+    const file = fields[++i];
+    const gone = /^0+$/.test(newId);
+    let byCommit = changes.get(file);
+    if (!byCommit) changes.set(file, (byCommit = new Map()));
+    byCommit.set(commit, gone ? null : newId);
+    if (gone) deleted.set(commit, [...(deleted.get(commit) ?? []), { path: file, oid: oldId }]);
+  }
+
+  cachedHistory = { key, parents, changes, deleted };
+  return cachedHistory;
+}
+
+/** Answers "which object is at this path in this commit?" by following first parents. */
+function versionReader(history: History): (commit: string, file: string) => string | null {
+  const known = new Map<string, Map<string, string | null>>();
+  return (commit, file) => {
+    const changes = history.changes.get(file);
+    if (!changes) return null;
+    let memo = known.get(file);
+    if (!memo) known.set(file, (memo = new Map()));
+    const passed: string[] = [];
+    let at: string | undefined = commit;
+    let version: string | null = null;
+    while (at !== undefined) {
+      const found: string | null | undefined = memo.has(at) ? memo.get(at) : changes.get(at);
+      if (found !== undefined) {
+        version = found;
+        break;
+      }
+      passed.push(at);
+      at = history.parents.get(at)?.[0];
+    }
+    for (const c of passed) memo.set(c, version);
+    return version;
+  };
+}
+
+/**
+ * The last commit that changed the spec's canonical content (FR-15).
+ *
+ * From HEAD, step to any parent that holds the same canonical content, and stop when none
+ * does. Two cases would otherwise stop too late, hide the changes before that point, and
+ * report a stale spec as fresh:
+ *   - A MERGE. Stepping to the branch that wrote the text reaches the commit that wrote it,
+ *     not the merge that brought it in.
+ *   - A MOVE. A file added in the commit that deletes the same content elsewhere was moved,
+ *     so the walk carries on from its old path. A merge can hide a move, and that reads as
+ *     unreadable instead of being guessed.
+ */
+async function derivedBaseline(
+  repo: Repo,
+  history: History,
+  objects: ObjectReader,
+  specPath: string,
+  now: string,
+): Promise<string> {
+  const versionAt = versionReader(history);
+  let commit = repo.head;
+  let file = specPath;
+  let version = versionAt(commit, file);
+  if (version === null) throw new Unreadable('the spec is not committed to git');
+  if ((await objects.hash(version)) !== now) {
+    throw new Unreadable("the spec's current text is not committed to git");
+  }
+
+  walk: for (;;) {
+    const parents = history.parents.get(commit) ?? [];
+    for (const parent of parents) {
+      const before = versionAt(parent, file);
+      if (before !== null && (before === version || (await objects.hash(before)) === now)) {
+        commit = parent;
+        version = before;
+        continue walk;
+      }
+    }
+    if (parents.length > 0 && versionAt(parents[0], file) === null) {
+      for (const old of history.deleted.get(commit) ?? []) {
+        if ((await objects.hash(old.oid)) === now) {
+          commit = parents[0];
+          file = old.path;
+          version = old.oid;
+          continue walk;
+        }
+      }
+    }
+    if (parents.length > 1 && parents.some((p) => versionAt(p, file) === null)) {
+      throw new Unreadable(`its history could not be followed through merge ${commit.slice(0, 12)}`);
+    }
+    return commit;
+  }
+}
+
+// ─── Owned files ─────────────────────────────────────────────────────────────
+
+/** True when `inner` is `outer`, or is inside it. */
+const within = (inner: string, outer: string): boolean => inner === outer || inner.startsWith(`${outer}/`);
+
+interface WorkingTree {
+  /** Paths with uncommitted changes, including untracked files. */
+  readonly dirty: readonly string[];
+  /** Tracked paths whose edits git was told to ignore. */
+  readonly hidden: readonly { path: string; sparse: boolean }[];
+  readonly submodules: readonly string[];
+}
+
+async function readWorkingTree(repo: Repo): Promise<WorkingTree> {
+  const status = await read(repo, [
+    'status',
+    '--porcelain=v1',
+    '-z',
+    '--untracked-files=all',
+    '--no-renames',
+    '--ignore-submodules=all',
+  ]);
+  const hidden: { path: string; sparse: boolean }[] = [];
+  const submodules: string[] = [];
+  // "<tag> <mode> <id> <stage>\t<path>". `S` is skip-worktree; lower case is assume-unchanged.
+  for (const entry of (await read(repo, ['ls-files', '-v', '-s', '-z'])).split('\0')) {
+    const m = /^(\S) (\d+) \S+ \d\t([\s\S]+)$/.exec(entry);
+    if (!m) continue;
+    const [, tag, mode, file] = m;
+    if (mode === '160000') submodules.push(file);
+    if (tag === 'S' || tag !== tag.toUpperCase()) hidden.push({ path: file, sparse: tag.toUpperCase() === 'S' });
+  }
+  return {
+    // "XY <path>": exactly two status characters and a space, either of which may be blank.
+    dirty: status.split('\0').filter((e) => e.length > 3).map((e) => e.slice(3)),
+    hidden,
+    submodules,
+  };
+}
+
+/** An owned path relative to the repository root, or why it cannot be compared. */
+function ownedPath(repo: Repo, declared: string): { path: string } | { unreadable: string } {
+  if (/[*?{}]/.test(declared)) return { unreadable: 'a pattern, not a path' };
+  const slashed = declared.replace(/\\/g, '/');
+  const full = path.posix.normalize(`${repo.prefix}${slashed}`).replace(/\/+$/, '');
+  if (slashed.startsWith('/') || full === '..' || full.startsWith('../') || /[\0\n]/.test(full)) {
+    return { unreadable: 'not a path in this repository' };
+  }
+  if (full === '' || full === '.') return { unreadable: 'names the whole repository' };
+  return { path: full };
+}
+
+function onDisk(repo: Repo, file: string): boolean {
+  try {
+    fs.lstatSync(path.join(repo.cwd, ...file.split('/')));
+    return true;
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return false;
+    throw new Unreadable('could not be read from disk');
+  }
+}
+
+function compareFile(
+  repo: Repo,
+  tree: WorkingTree,
+  declared: string,
+  file: string,
+  atBaseline: string | null,
+  atHead: string | null,
+): FreshnessFile {
+  if (tree.submodules.some((s) => within(file, s) || within(s, file))) {
+    return { path: declared, unreadable: 'in a submodule, or contains one' };
+  }
+  if (atBaseline !== atHead) return { path: declared, changed: true };
+  if (tree.dirty.some((d) => within(d, file))) return { path: declared, changed: true };
+  // Status lists a separate repository inside this one as a single "dir/" entry.
+  if (tree.dirty.some((d) => d.endsWith('/') && file.startsWith(d))) {
+    return { path: declared, unreadable: 'inside a separate git repository' };
+  }
+  try {
+    for (const h of tree.hidden) {
+      // A sparse checkout leaves the file off disk, so there is no edit to hide.
+      if (within(h.path, file) && !(h.sparse && !onDisk(repo, h.path))) {
+        return { path: declared, unreadable: 'git is set to ignore edits to it' };
+      }
+    }
+    if (atHead === null && onDisk(repo, file)) return { path: declared, unreadable: 'not tracked by git' };
+  } catch (e) {
+    return { path: declared, unreadable: reasonOf(e) };
+  }
+  return { path: declared, changed: false };
+}
+
+/** The object id of each `<commit>:<path>` name, or null when absent. One process. */
+async function objectIds(repo: Repo, names: readonly string[]): Promise<Map<string, string | null>> {
+  const ids = new Map<string, string | null>();
+  if (names.length === 0) return ids;
+  const out = await read(repo, ['cat-file', '--batch-check=%(objectname)'], `${names.join('\n')}\n`);
+  const lines = out.split('\n');
+  names.forEach((name, i) => {
+    const line = lines[i] ?? '';
+    if (/^[0-9a-f]{40,64}$/.test(line)) ids.set(name, line);
+    else if (line === `${name} missing`) ids.set(name, null);
+    else throw new Unreadable('git cat-file gave an answer that could not be read');
+  });
+  return ids;
+}
+
+// ─── Targets ─────────────────────────────────────────────────────────────────
+
+async function compareTarget(
+  repo: Repo,
+  rootDir: string,
+  objects: ObjectReader,
+  baseline: string,
+  target: FreshnessRequestTarget,
+): Promise<FreshnessTarget> {
+  if ('unreadable' in target) return target;
+  const owned = ownedPath(repo, path.relative(rootDir, target.file));
+  if ('unreadable' in owned) return { id: target.id, unreadable: owned.unreadable };
+  let now: string;
+  try {
+    now = specHash(fs.readFileSync(target.file, 'utf-8'));
+  } catch {
+    return { id: target.id, unreadable: 'its file could not be read' };
+  }
+  return { id: target.id, atBaseline: await objects.hash(`${baseline}:${owned.path}`), now };
+}
+
+// ─── Public API ──────────────────────────────────────────────────────────────
+
+function reasonOf(e: unknown): string {
+  return e instanceof Unreadable ? e.message : `the check failed (${e instanceof Error ? e.message : String(e)})`;
+}
+
+function unreadable(request: FreshnessRequest, reason: string): Freshness {
+  return assessFreshness({ baseline: null, files: [], targets: [], problems: [reason, ...request.problems] });
+}
+
+async function check(
+  rootDir: string,
+  requests: readonly FreshnessRequest[],
+  signal: AbortSignal,
+): Promise<Map<string, Freshness>> {
+  const results = new Map<string, Freshness>();
+  const repo = await openRepo(rootDir, signal);
+  const history = await readHistory(repo);
+  const objects = new ObjectReader(repo);
+  try {
+    const found: { request: FreshnessRequest; commit: string }[] = [];
+    for (const request of requests) {
+      try {
+        const own = ownedPath(repo, path.relative(rootDir, request.specFile));
+        if ('unreadable' in own) throw new Unreadable(`the spec file is ${own.unreadable}`);
+        const now = specHash(fs.readFileSync(request.specFile, 'utf-8'));
+        found.push({ request, commit: await derivedBaseline(repo, history, objects, own.path, now) });
+      } catch (e) {
+        if (signal.aborted) throw e;
+        results.set(request.id, unreadable(request, reasonOf(e)));
+      }
+      // Hand the thread back between specs: the walk itself is in memory.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+
+    const names = new Set<string>();
+    for (const { request, commit } of found) {
+      for (const declared of request.files) {
+        const owned = ownedPath(repo, declared);
+        if ('path' in owned) names.add(`${commit}:${owned.path}`).add(`${repo.head}:${owned.path}`);
+      }
+    }
+    const ids = await objectIds(repo, [...names]);
+    const tree = await readWorkingTree(repo);
+
+    for (const { request, commit } of found) {
+      const files = request.files.map((declared): FreshnessFile => {
+        const owned = ownedPath(repo, declared);
+        if ('unreadable' in owned) return { path: declared, unreadable: owned.unreadable };
+        const before = ids.get(`${commit}:${owned.path}`) ?? null;
+        const head = ids.get(`${repo.head}:${owned.path}`) ?? null;
+        return compareFile(repo, tree, declared, owned.path, before, head);
+      });
+      const targets = await Promise.all(
+        request.targets.map((t) => compareTarget(repo, rootDir, objects, commit, t)),
+      );
+      results.set(
+        request.id,
+        assessFreshness({ baseline: { commit, derived: true }, files, targets, problems: request.problems }),
+      );
+    }
+
+    // Status compares with whatever HEAD is now. If HEAD moved since the first read, the two
+    // halves of the comparison used different commits and could miss a change between them.
+    if ((await headOf(repo)) !== repo.head) {
+      throw new Unreadable('the checked-out commit changed during the check');
+    }
+    return results;
+  } finally {
+    objects.close();
+  }
+}
+
+/**
+ * Check each request against local git. Never rejects: whatever could not be read is an
+ * `unknown` with its reason. Every request gets a result. With no requests, no git runs.
+ */
+export async function readSpecFreshness(
+  rootDir: string,
+  requests: readonly FreshnessRequest[],
+  timeoutMs: number = TIMEOUT_MS,
+): Promise<Map<string, Freshness>> {
+  if (requests.length === 0) return new Map();
+  const abort = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    abort.abort();
+  }, timeoutMs);
+  try {
+    return await check(rootDir, requests, abort.signal);
+  } catch (e) {
+    const reason = timedOut ? `the check took longer than ${timeoutMs / 1000} seconds` : reasonOf(e);
+    return new Map(requests.map((r) => [r.id, unreadable(r, reason)]));
+  } finally {
+    clearTimeout(timer);
+  }
 }

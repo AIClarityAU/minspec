@@ -139,6 +139,15 @@ describe('Invariant 2: No backend — no network calls', () => {
     // because a stale install silently disables shipped gates and a version check cannot
     // detect it (both builds were 0.1.26 across a five-day, one-gate gap).
     'lib/build-provenance.ts',
+    // SPEC-134 FR-16/FR-17: reads local git history and the working tree to tell whether
+    // an approved, unbuilt spec is still fresh. Local git only, read-only (optional locks
+    // are off), and no network: nothing here fetches, and a partial clone, where an
+    // object read could fetch, is detected from config and refused before any object is
+    // read. Off at activation; only the debounced refresh and explicit commands start it.
+    // The reader lives in the graph adapter, the file SPEC-134 declares for it (affects:),
+    // so this entry covers all of artifact-graph.ts; its only process start is the
+    // freshness section's `start`. See artifact-graph.ts openRepo.
+    'lib/artifact-graph.ts',
     'lib/github.ts',
     'lib/parking-lot.ts',
     // SPEC-085: the Backlog's issue calls. UNLIKE the local-git entries, this one

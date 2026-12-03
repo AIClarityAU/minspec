@@ -41,7 +41,7 @@ import { tidyPrimaryCommand } from './commands/tidy-primary';
 import { viewQueueCommand } from './commands/view-queue';
 import { listQueuedRequests } from './lib/phase-advance-queue';
 import { fromFrontmatter } from './lib/spec-progress';
-import { nextTaskCommand, computeNextTask } from './commands/next-task';
+import { nextTaskCommand, computeNextTask, createNextTaskRefresh } from './commands/next-task';
 import { SpecPanel } from './views/spec-panel';
 import { GettingStartedPanel } from './views/getting-started-webview';
 import { gettingStartedCommand, hotkeysFromManifest } from './commands/getting-started';
@@ -272,6 +272,8 @@ export function activate(context: vscode.ExtensionContext): void {
   const nextTaskStatusBar = new MinSpecNextTaskStatusBar(
     resolveNextTaskKeybinding(context.extension?.packageJSON),
   );
+  // Paints at once, then again when the background freshness check ends (SPEC-134 FR-17).
+  const paintNextTask = createNextTaskRefresh(workspaceRoot, (task) => nextTaskStatusBar.update(task));
   let nextTaskTimer: ReturnType<typeof setTimeout> | undefined;
   const refreshNextTask = () => {
     if (!workspaceRoot) {
@@ -281,13 +283,14 @@ export function activate(context: vscode.ExtensionContext): void {
     if (nextTaskTimer) clearTimeout(nextTaskTimer);
     nextTaskTimer = setTimeout(() => {
       try {
-        nextTaskStatusBar.update(computeNextTask(workspaceRoot));
+        paintNextTask();
       } catch {
         nextTaskStatusBar.update(null);
       }
     }, 300);
   };
-  // Initial paint (synchronous; computeNextTask is itself fail-safe).
+  // Initial paint (synchronous; computeNextTask is itself fail-safe). Never checks freshness:
+  // no git process for it runs at activation (SPEC-134 FR-17).
   try {
     nextTaskStatusBar.update(workspaceRoot ? computeNextTask(workspaceRoot) : null);
   } catch {
