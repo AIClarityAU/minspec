@@ -5,7 +5,7 @@ type: design
 # document is read by spec-gate.py as a second, unapproved spec. (SPEC-384 is T3.)
 # status and phases mirror requirements.md. This file has no approval record of its own:
 # only requirements.md carries one, so these two fields describe and never seal.
-status: planning
+status: specifying
 product: minspec
 epic: EPIC-009  # Team Readiness - worktree reclaim built on the SPEC-044 claim/lease
 relates_to: ["#3909", "#3452", "#4167", "#4169", "#4170", DR-066, SPEC-044]
