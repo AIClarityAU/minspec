@@ -169,6 +169,7 @@ default branch, but nothing they read says the branch is supposed to come back.
     and SPEC-032, with its own nag rules to keep in step with theirs.
   - **(c)** Drop it. *Cost:* the guidance in FR-1/FR-3 is prose, which drifts and is read
     once; nothing would catch the #1563 state if the prose is ignored.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **D2 - How the worktree point is worded in FR-3.**
   - **(a) (rec)** Descriptive: concurrent sessions in one checkout disturb each other, so
     each needs its own working copy, and `git worktree add` is one way. *Cost:* softer; a
@@ -179,6 +180,7 @@ default branch, but nothing they read says the branch is supposed to come back.
   - **(c)** Leave concurrency out and say only "land the branch". *Cost:* leaves the
     one-session-one-worktree knowledge undocumented in any shipped artifact, which the issue
     names as a gap.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **D3 - The audit gap the issue names (conventions held only in personal config).** The
   self-hosting drift audit compares this repo's artifacts with the shipped templates, so it
   cannot see a convention written down in neither place. That is a change to a different
@@ -188,6 +190,7 @@ default branch, but nothing they read says the branch is supposed to come back.
     publishing step) does.
   - **(b)** Add it to this spec. *Cost:* widens a prose-and-message change into an audit
     redesign, the scope creep CLAUDE.md triage rule 2 warns about.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Out of scope
 
