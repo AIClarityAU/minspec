@@ -170,6 +170,7 @@ import {
   acceptAdrCommand,
   setAdrStatusCommand,
 } from '../src/commands/adr';
+import { NotOptedInError } from '../src/lib/opt-in';
 import { generateExampleCommand } from '../src/commands/example';
 import { declareScopeCommand, ensureSession } from '../src/commands/session';
 import { parkCommand } from '../src/commands/park';
@@ -805,8 +806,23 @@ describe('commands', () => {
       const result = await promptAdrOnT4Classification();
       expect(result).toBe(false);
       expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
-        'MinSpec: Failed to create ADR.',
+        'MinSpec: Failed to create ADR — fail',
       );
+    });
+
+    it('shows the opt-in refusal as it stands (#2507)', async () => {
+      vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce(
+        'Create ADR' as unknown as undefined,
+      );
+      vi.mocked(vscode.window.showInputBox).mockResolvedValueOnce('Refused');
+      const refusal = new NotOptedInError('/tmp/never-opted-in');
+      vi.mocked(createAdr).mockImplementationOnce(() => {
+        throw refusal;
+      });
+
+      const result = await promptAdrOnT4Classification();
+      expect(result).toBe(false);
+      expect(vi.mocked(vscode.window.showErrorMessage).mock.calls).toEqual([[refusal.message]]);
     });
   });
 
