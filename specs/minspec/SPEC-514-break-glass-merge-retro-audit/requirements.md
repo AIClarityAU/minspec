@@ -1,5 +1,5 @@
 ---
-id: SPEC-137
+id: SPEC-514
 type: requirements
 status: specifying
 tier: T3
@@ -19,7 +19,7 @@ phases:
   implement: pending
 ---
 
-# SPEC-137: Retroactive independent review of the three `--admin` break-glass merges to the AI-review machinery (#487, #488, #519)
+# SPEC-514: Retroactive independent review of the three `--admin` break-glass merges to the AI-review machinery (#487, #488, #519)
 
 Triggered by: #524 (audit: retroactive independent AI-review of the --admin break-glass merges).
 Design rests on: DR-033 section 6 (the independent reviewer), DR-079 (the verdict travels out of band), DR-003 (root cause before fix).
@@ -80,7 +80,7 @@ confirm the mapping.
    It has since gained `pull-requests: write` (`:35`).
 4. **Egress guard.** I believe this means the `redact()` filter in `ai-review.yml`. It
    scrubs `sk-ant-*`, the literal OAuth token, and the literal `ANTHROPIC_API_KEY` from
-   reviewer text before it reaches a PR comment (`ai-review.yml:497-520` on `main`).
+   reviewer text before it reaches a PR comment (`redact()` is defined at `ai-review.yml:652` on main 43d90b4d).
    #519 opened a **new path out**: it posts the `REVIEW_UNAVAILABLE` detail, taken from raw
    reviewer output, to the PR comment. It also added a second secret (the PAYG
    `ANTHROPIC_API_KEY`) to the job env. This reading is unverified; see OQ-1.
@@ -232,7 +232,7 @@ auditor must still review the full diffs, not just these points (FR-4).
     the earlier merged-audit sweep (#344-#349). Cost: a comment is not under version
     control or covered by the frontmatter gate, so it can be edited after the fact with no
     trace in git.
-  - `b` A committed `specs/minspec/SPEC-137-.../audit.md`. Cost: it needs a PR and goes
+  - `b` A committed `specs/minspec/SPEC-514-.../audit.md`. Cost: it needs a PR and goes
     through the reviewer it is auditing, which is circular for a review of the reviewer.
 - **OQ-3 One-off audit, or also a standing rule?** The root cause in the DR-003 sense is
   not these three PRs. It is that a break-glass `--admin` merge has no gate that schedules
@@ -260,8 +260,9 @@ auditor must still review the full diffs, not just these points (FR-4).
 - **Anchoring on this spec's hypotheses.** The author of this spec is not independent.
   Mitigated by FR-1 (first pass before reading framing) and FR-2 (full diff, not just the
   H-list).
-- **Spec id collision.** `SPEC-137` is max-on-disk + 1. An open PR may hold the same id.
-  If the collision check reports one, renumber.
+- **Spec id collision.** This spec first took SPEC-137, which was already held on main by
+  SPEC-137-error-log-diagnostics. It was renumbered to SPEC-514, the id
+  `scripts/next-spec-id.ts` allocated across main, open PRs and local refs.
 
 ## Out of Scope
 
