@@ -15,7 +15,7 @@ relates_to: [DR-014, DR-066, SPEC-029, SPEC-086, SPEC-136, "#830", "#690", "#989
 implements:
   - packages/minspec/src/host/active-spec.ts         # FR-2 - editor tracker + vscode config read for findActiveSpec
   - packages/minspec/src/host/active-adr.ts          # FR-3 - editor tracker for the open ADR
-  - packages/minspec/src/host/resolve-folder.ts      # FR-4 - workspace-folder resolution (all of today's lib/resolve-folder.ts)
+  - packages/minspec/src/host/resolve-folder.ts      # FR-4 - workspace-folder resolution + last-pick memory (everything in lib/resolve-folder.ts except matchDefaultProject)
   - packages/minspec/src/host/approval-diff.ts       # FR-5 - content provider + showChangesSinceApproval command body
   - packages/minspec/src/host/diagnostics.ts         # FR-6 - registerReferenceDiagnostics
   - packages/minspec/tests/lib-vscode-free.test.ts   # AC-2 - every lib module loads with no vscode mock
@@ -55,7 +55,15 @@ Split each of the five `lib/` files that value-import `vscode` into a pure `lib/
 thin vscode shell in an adapter layer, update their importers, and flip SPEC-040 FR-3's
 `vscode` rule from `warn` to `error` in the same change - with no change to what the user sees.
 
-## Context - what the code does today (read from this worktree's base, `origin/main`)
+## Context - what the code does today (re-verified against `origin/main` at `5573b44c`, 2026-12-04)
+
+> **Refresh note (2026-12-04).** Between the first draft and this re-check, #299 changed
+> `lib/resolve-folder.ts` on `main`: it added a pure helper (`matchDefaultProject`), a
+> `minspec.defaultProject` setting read, and a remembered last pick held in module state and
+> persisted to `workspaceState` (`initLastPickMemory`, called from `extension.ts:73`). The
+> first draft's "`resolve-folder` has no pure remainder, so move it whole" is therefore no
+> longer true. The `resolve-folder` row, FR-1, FR-4, AC-7 and INV-1 below were updated to match.
+> The other four files, `eslint.config.mjs`, and `import-boundaries.test.ts` did not change.
 
 **The issue's list of seven is stale; it is five.** The issue body names seven files.
 SPEC-086 (remove the ScroogeLLM upsell) deleted two of them, `lib/bridge.ts` and
@@ -71,12 +79,12 @@ A grep for `import('vscode')` / `require('vscode')` under `src/lib` returns noth
 |---|---|---|---|
 | `active-spec.ts` (193 lines) | `workspace.getConfiguration('minspec')` (`:19`), `window.tabGroups` (`:140`), `onDidChangeActiveTextEditor` + `ExtensionContext` (`:153-157`), `window.activeTextEditor` (`:173`) | spec discovery walk and status preference of `findActiveSpec` (`:17-64`) given a `specsDir` override; `summarizeActiveSpec` (`:82`); the remember/decline decision of `resolveActiveSpecId` over plain data | reading the vscode setting, reading the active editor and tab, registering the listener, the cache |
 | `active-adr.ts` (101 lines) | `window.tabGroups` (`:48`), `onDidChangeActiveTextEditor` + `ExtensionContext` (`:61-65`), `window.activeTextEditor` (`:83`) | `isAdrPath`, the remember rule, the preview-fallback decision | reading the editor and tab, the listener, the cache |
-| `resolve-folder.ts` (123 lines) | `workspace.workspaceFolders`, `showErrorMessage`, `showWorkspaceFolderPick`, `getWorkspaceFolder`, `Uri.file` (`:15-121`) | already extracted: `pickFolderPath` lives in `lib/workspace.ts` (imported at `:3`) | the whole file - every export reads the live workspace |
+| `resolve-folder.ts` (164 lines on `main`) | `workspace.workspaceFolders`, `workspace.getConfiguration('minspec').get('defaultProject')`, `showErrorMessage`, `showWorkspaceFolderPick`, `getWorkspaceFolder`, `Uri.file`, `vscode.Memento` (last-pick memory) | `matchDefaultProject` (pure: name first, then exact path, over plain `{name, fsPath}` data); `pickFolderPath` already lives in `lib/workspace.ts` | `resolveTargetFolder`, `resolveTargetFolderNonInteractive`, `workspaceFolderLabel`, `allWorkspaceRoots`, `folderForFile`, `initLastPickMemory` and the `lastPick` / `lastPickMemento` module state |
 | `approval-diff.ts` (176 lines) | `TextDocumentContentProvider` (`:89`), `Uri.parse` (`:100`), `activeTextEditor` + `showInformationMessage` (`:139-142`), `commands.executeCommand('vscode.diff')` (`:170`) | `resolveDiffSide` (`:50`), path encoding and decoding of the diff URI, the gating order of `showChangesSinceApproval` (FR-8 approved side first, then current side) | the content-provider class, URI construction as `vscode.Uri`, the messages, opening the diff |
 | `diagnostics.ts` (247 lines) | `createDiagnosticCollection` (`:208`), `new Diagnostic`/`Range` (`:226-229`), document listeners (`:238-245`) | already pure: `violationsToDiagnostics` (`:71`), `diagnoseDocument`, `isCheckableArtifact`, `LocatedDiagnostic` (`:34`) | `registerReferenceDiagnostics` (`:202-247`) |
 
-Importers, by grep: `resolve-folder` has eighteen in `src/` (fourteen commands, three views,
-`extension.ts`) and eleven tests; `active-spec` three in `src/` and six tests; `active-adr`
+Importers, by grep on `origin/main`: `resolve-folder` has nineteen in `src/` (fifteen
+commands, three views, `extension.ts`) and twelve tests; `active-spec` three in `src/` and six tests; `active-adr`
 two and two; `approval-diff` two and one; `diagnostics` one and one.
 
 **Where the rule lives.** `eslint.config.mjs:241` and `:270` scope the `lib` rules to
@@ -98,9 +106,8 @@ central trap in this change, and FR-8 closes it.
   need the editor stays in `lib/` under the **same file path**, and only the code that calls
   the vscode API moves to the adapter layer (DQ-1). Keeping the `lib/` path keeps SPEC-029's
   `implements:` entry (`lib/approval-diff.ts`) and SPEC-041's `affects:` entry true, so neither
-  approved spec is edited. Exception: `lib/resolve-folder.ts` has no pure remainder (its pure
-  helper already lives in `lib/workspace.ts`), so it is moved whole and the `lib/` path is
-  deleted.
+  approved spec is edited. This applies to all five, `resolve-folder` included: since #299,
+  `lib/resolve-folder.ts` keeps `matchDefaultProject`, and no `lib/` path is deleted.
 - **FR-2 - `active-spec`.** The pure `lib/active-spec.ts` takes the vscode `specsDir`
   override as a parameter instead of reading `workspace.getConfiguration` itself; the host
   shell reads the setting and passes it. The tracker cache (`lastActiveSpecId`,
@@ -108,11 +115,16 @@ central trap in this change, and FR-8 closes it.
   still clears it.
 - **FR-3 - `active-adr`.** Same split as FR-2; the ADR-filename rule and the
   preview-fallback decision are pure; the cache lives in exactly one module.
-- **FR-4 - `resolve-folder`.** Every export (`resolveTargetFolder`,
-  `resolveTargetFolderNonInteractive`, `workspaceFolderLabel`, `allWorkspaceRoots`,
-  `folderForFile`) moves to the host layer with an unchanged signature and unchanged
-  behaviour - including the `undefined`-versus-`[]` distinction of `allWorkspaceRoots` (#574)
-  and the enumerate-never-index-zero property the workspace-folders guard test pins.
+- **FR-4 - `resolve-folder`.** `matchDefaultProject` stays in `lib/resolve-folder.ts`,
+  unchanged. Every other export (`resolveTargetFolder`, `resolveTargetFolderNonInteractive`,
+  `workspaceFolderLabel`, `allWorkspaceRoots`, `folderForFile`, `initLastPickMemory`) moves
+  to the host layer with an unchanged signature and unchanged behaviour. That includes the
+  `undefined`-versus-`[]` distinction of `allWorkspaceRoots` (#574), the
+  enumerate-never-index-zero property the workspace-folders guard test pins, and #299's
+  resolution order (active-file folder, then the `minspec.defaultProject` setting, then the
+  remembered last pick if that folder is still open, then the picker). The last-pick state
+  (`lastPick`, `lastPickMemento`, workspaceState key `minspec.lastPickedProject`) lives in
+  exactly one module, the host shell (DQ-2 applies here too).
 - **FR-5 - `approval-diff`.** The URI scheme string, the `approved`/`current` side
   encoding and the FR-8 gating order (approved side checked before current side, each
   degrading with today's message text) are unchanged. The pure core exposes the decision
@@ -179,7 +191,10 @@ central trap in this change, and FR-8 closes it.
   that has to change in substance is a behaviour change and is called out in the PR.
 - **AC-7** - The single-cache property: a test drives the tracker through the host shell,
   then calls the reset function, and observes the resolved id clear - which fails if a
-  second copy of the cache exists in another module (FR-2, FR-3).
+  second copy of the cache exists in another module (FR-2, FR-3). Likewise for
+  `resolve-folder` (FR-4): a pick made through the host shell is the one returned on the
+  next no-active-file resolution, and `initLastPickMemory` clears it. The existing
+  `resolve-folder.test.ts` cases for #299 pin the persisted-memento path.
 - **AC-8** - No `lib/` file contains `import('vscode')` or `require('vscode')` (a grep-based
   assertion in the AC-2 test), because the lint rule cannot see dynamic imports (#989). This
   pins today's state; it does not close #989.
@@ -190,9 +205,11 @@ central trap in this change, and FR-8 closes it.
 
 ## Invariants (must not break)
 
-- **INV-1 - No behaviour change.** Command ids, setting keys, the diff URI scheme, the
-  diagnostic collection name, every user-visible message string and the multi-root rules
-  (#123, #549, #574, #604) are identical before and after.
+- **INV-1 - No behaviour change.** Command ids, setting keys (including
+  `minspec.defaultProject`), workspaceState keys (`minspec.lastPickedProject`), the diff URI
+  scheme, the diagnostic collection name, every user-visible message string (including the
+  folder-picker placeholder) and the multi-root rules (#123, #299, #549, #574, #604) are
+  identical before and after.
 - **INV-2 - `main` is never red, and the gate never under-covers silently.** The flip and
   the last relocation land together (FR-9); the adapter layer is fenced in the same change
   (FR-8) so the `error` rule cannot be passed by a one-hop detour (constitution invariant 2;
@@ -268,7 +285,7 @@ central trap in this change, and FR-8 closes it.
   exemption.
 - **Exempt the five files by glob in the FR-3 block.** Rejected: same as above with less
   trace; the gate reads green while the tree is not vscode-free.
-- **Move each file whole (no split).** Rejected for four of the five: it deletes `lib/`
+- **Move each file whole (no split).** Rejected for all five: it deletes `lib/`
   paths two approved specs name (FR-1), and it moves pure, editor-free logic out of the
   tier that exists to hold it.
 
