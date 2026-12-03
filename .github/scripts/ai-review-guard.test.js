@@ -1046,6 +1046,36 @@ test('#870 checkRunTime: completed_at preferred, started_at fallback, unparseabl
   assert.equal(checkRunTime(null), -Infinity);
 });
 
+test('#870 check-run: two runs with NO timestamp tie at -Infinity and still deny-on-tie, in EITHER list order', () => {
+  const ok = okCheckRun({ completed_at: null, started_at: null });
+  const bad = okCheckRun({ conclusion: 'failure', completed_at: null, started_at: null });
+  assert.equal(checkRunTime(ok), -Infinity);
+  assert.equal(checkRunTime(bad), -Infinity);
+  assert.equal(verifyHeadPassCheckRun({ checkRuns: [ok, bad], allowlist: BOTS, headSha: HEAD_SHA }).verified, false);
+  assert.equal(verifyHeadPassCheckRun({ checkRuns: [bad, ok], allowlist: BOTS, headSha: HEAD_SHA }).verified, false);
+});
+
+test('#870 check-run: an undated run never beats a dated one, in EITHER list order', () => {
+  const dated = okCheckRun();
+  const undatedFail = okCheckRun({ conclusion: 'failure', completed_at: 'garbage', started_at: null });
+  assert.equal(verifyHeadPassCheckRun({ checkRuns: [dated, undatedFail], allowlist: BOTS, headSha: HEAD_SHA }).verified, true);
+  assert.equal(verifyHeadPassCheckRun({ checkRuns: [undatedFail, dated], allowlist: BOTS, headSha: HEAD_SHA }).verified, true);
+});
+
+test('#870 head-status: two statuses with NO created_at tie and still deny-on-tie, in EITHER list order', () => {
+  const ok = okStatus({ created_at: undefined });
+  const bad = okStatus({ state: 'failure', created_at: 'garbage' });
+  assert.equal(verifyHeadPassStatus({ statuses: [ok, bad], allowlist: BOTS }).verified, false);
+  assert.equal(verifyHeadPassStatus({ statuses: [bad, ok], allowlist: BOTS }).verified, false);
+});
+
+test('#870 head-status: an undated status never beats a dated one, in EITHER list order', () => {
+  const dated = okStatus();
+  const undatedFail = okStatus({ state: 'failure', created_at: 'garbage' });
+  assert.equal(verifyHeadPassStatus({ statuses: [dated, undatedFail], allowlist: BOTS }).verified, true);
+  assert.equal(verifyHeadPassStatus({ statuses: [undatedFail, dated], allowlist: BOTS }).verified, true);
+});
+
 test('#870 verifyHeadPassWitness: either channel verifying suffices; both failing → red with both reasons', () => {
   assert.equal(
     verifyHeadPassWitness({ statuses: [okStatus()], checkRuns: [], allowlist: BOTS, headSha: HEAD_SHA }).verified,

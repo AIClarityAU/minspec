@@ -1902,10 +1902,17 @@ function verifyHeadPassStatus({ statuses, allowlist } = {}) {
   // created_at, a NON-success status wins over a success one, whatever the list
   // order — a same-instant success/failure is ambiguous, and an ambiguous
   // greenlight must deny (fail closed), never depend on API ordering. Among
-  // equally-passing or equally-failing ties the choice is immaterial.
+  // equally-passing or equally-failing ties the choice is immaterial. A missing or
+  // unparseable created_at is -Infinity, as in checkRunTime: it never beats a dated
+  // status, and two undated statuses are a tie (raw Date.parse gives NaN, and
+  // NaN !== NaN would skip the tie rule and keep whichever was listed first).
+  const statusTime = (s) => {
+    const t = Date.parse((s && s.created_at) || '');
+    return Number.isFinite(t) ? t : -Infinity;
+  };
   const latest = ours.reduce((a, b) => {
-    const ta = Date.parse(a.created_at);
-    const tb = Date.parse(b.created_at);
+    const ta = statusTime(a);
+    const tb = statusTime(b);
     if (tb !== ta) return tb > ta ? b : a;
     return a.state !== 'success' ? a : b;
   });
@@ -2011,8 +2018,6 @@ function verifyHeadPassCheckRun({ checkRuns, allowlist, headSha } = {}) {
   };
 }
 
-// Sort key for check-runs: completion time, falling back to start time so an
-// unfinished run still orders sensibly. Unparseable ⇒ -Infinity (never "latest").
 // #870 — the single "most recent check-run" selector shared by latestHeadRound and
 // verifyHeadPassCheckRun. TIE RULE (deliberate, order-independent): when several runs
 // share the latest timestamp, a run that is NOT a completed success wins over one that
@@ -2031,6 +2036,8 @@ function latestCheckRun(runs) {
   });
 }
 
+// Sort key for check-runs: completion time, falling back to start time so an
+// unfinished run still orders sensibly. Unparseable ⇒ -Infinity (never "latest").
 function checkRunTime(c) {
   const t = Date.parse((c && (c.completed_at || c.started_at)) || '');
   return Number.isFinite(t) ? t : -Infinity;

@@ -1,5 +1,5 @@
 ---
-id: SPEC-137
+id: SPEC-515
 type: requirements
 status: specifying
 tier: T3
@@ -101,10 +101,16 @@ GitHub's listing order is not a contract this guard documents.
   *Cost:* relies on an undocumented API ordering and can verify on a tie when the head is a
   success.
 
+Recorded selection: (a) deny-on-tie, order-independent - the option marked (rec). An agent
+copied it from this spec; no human chose it. The implementing change on #870 follows it.
+
 **DQ-2 — Orphan stale test copies in sibling repos** (issue's "adjacent cleanup"). The test is
 now managed, so sibling copies are overwritten on re-sync. Options: (a) **(rec)** nothing here —
 the parity re-sync replaces them; *cost:* an un-wired stale copy lingers until each sibling
 re-syncs; (b) file a cleanup issue per sibling. Sibling repos are outside this repo's blast radius.
+
+Recorded selection: (a) nothing here - the option marked (rec). An agent copied it from this
+spec; no human chose it.
 
 ## Out of Scope
 
