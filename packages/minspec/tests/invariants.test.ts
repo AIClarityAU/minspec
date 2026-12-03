@@ -144,9 +144,10 @@ describe('Invariant 2: No backend — no network calls', () => {
     // are off), and no network: nothing here fetches, and a partial clone, where an
     // object read could fetch, is detected from config and refused before any object is
     // read. Off at activation; only the debounced refresh and explicit commands start it.
-    // Its own module, so this entry covers the reader and not all of artifact-graph.ts.
-    // See spec-freshness-git.ts openRepo.
-    'lib/spec-freshness-git.ts',
+    // The reader lives in the graph adapter, the file SPEC-134 declares for it (affects:),
+    // so this entry covers all of artifact-graph.ts; its only process start is the
+    // freshness section's `start`. See artifact-graph.ts openRepo.
+    'lib/artifact-graph.ts',
     'lib/github.ts',
     'lib/parking-lot.ts',
     // SPEC-085: the Backlog's issue calls. UNLIKE the local-git entries, this one

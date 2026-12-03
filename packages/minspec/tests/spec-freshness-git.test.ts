@@ -12,8 +12,7 @@ import * as path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { resolveNextTask, resolvePipeline, type Freshness } from '@aiclarity/shared';
 import { approveSpec } from '../src/lib/approval';
-import { buildArtifactGraph, buildCheckedArtifactGraph } from '../src/lib/artifact-graph';
-import { readSpecFreshness } from '../src/lib/spec-freshness-git';
+import { buildArtifactGraph, buildCheckedArtifactGraph, readSpecFreshness } from '../src/lib/artifact-graph';
 import { useShellTimeout } from './helpers/shell-timeout';
 
 useShellTimeout();
