@@ -301,6 +301,8 @@ covers no issue form at all, and a bare internal `#225` was emitted by the scaff
   issue #225 — the exact collision DR-032 exists to prevent, on the axis the v1 gate never
   covered.
 
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **DQ-2 — Are bare paragraph codes (`FR3`, `R1`, `G-7`) flagged?**
 - **(a) No — only paragraph codes attached to an approvable, matching DR-053 §4 (rec).**
   Cost: a bare internal `FR3` copied into an emitted string slips through; it is unresolvable
@@ -308,6 +310,8 @@ covers no issue form at all, and a bare internal `#225` was emitted by the scaff
 - **(b) Yes, in emit surfaces only.** Cost: MinSpec's own templates and walkthrough teach the
   grammar with bare codes, and DR-053 measured `R1`×51 and `M1`×82 in prose; every one needs a
   `dr-ok` or a placeholder, a standing tax on every template edit.
+
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 **DQ-3 — Wait for #679, or ship a private copy now?**
 - **(a) Consume #679's exported vocabulary; the v2 half waits for #679 (rec).** Cost: until
@@ -317,6 +321,8 @@ covers no issue form at all, and a bare internal `#225` was emitted by the scaff
   grammar kept equal to the first only by a test, the drift the issue names; and #679's own
   vocabulary is not settled (13 codes in its body against DR-053's 22).
 
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **DQ-4 — What are the v2 placeholder forms?**
 - **(a) Digit run replaced by `NNN`, project as `PRJ`: `SPNNN`, `PRJ/SPNNN`, `#NNN` (rec).**
   Cost: `SPNNN` reads awkwardly, and `PRJ` is not a real project code a reader will
@@ -325,6 +331,8 @@ covers no issue form at all, and a bare internal `#225` was emitted by the scaff
   emitted text that teaches the v2 grammar (walkthrough, templates) carries a `dr-ok` on every
   example line.
 
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **DQ-5 — Does `PR<n>` count, given DR-053 §2 rejected `PR` codes but §3's `RF` row uses
 `MIN/PR451/RF3`?**
 - **(a) Flag `PR<n>` only in the `…/PR<n>/RF<m>` shape (rec).** Cost: the egress grammar
@@ -332,6 +340,8 @@ covers no issue form at all, and a bare internal `#225` was emitted by the scaff
   follows.
 - **(b) Ignore `PR` until DR-053 is reconciled.** Cost: review-finding handles (#465) that
   reach an emitted string leak.
+
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 **DQ-6 — Case-sensitive or case-insensitive?** DR-053 §1 accepts lowercase input and renders
 uppercase.
@@ -342,6 +352,8 @@ uppercase.
   by an approvable-shaped name (`lib/sp1.ts`, `src/dr2/`), each needing a `dr-ok`.
 
 ---
+
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Resolved by the author
 
