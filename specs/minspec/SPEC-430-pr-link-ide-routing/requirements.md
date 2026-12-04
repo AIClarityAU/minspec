@@ -7,6 +7,10 @@ product: minspec
 epic: EPIC-003  # SDD Core Methodology - keeps the review step of the SDD loop inside the editor
 aspects: [pull-request, link-routing, vscode-extension, harness, egress, tier-0, offline]
 relates_to: [SPEC-018, SPEC-021, DR-004, DR-032, "#541", "#533", "#531"]
+implements: none
+implements_reason: >-
+  Specify phase only. Which files this spec will own is decided at Plan; the candidates are
+  packages/minspec/src/commands/commit-on-approve.ts and packages/minspec/src/commands/push-docs-lane.ts (the two verified PR-link sites), and packages/minspec/src/commands/init.ts (the extension detection and install offer).
 phases:
   specify: done
   clarify: pending

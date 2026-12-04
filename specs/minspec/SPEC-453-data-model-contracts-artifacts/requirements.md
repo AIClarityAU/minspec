@@ -7,6 +7,10 @@ product: minspec
 epic: EPIC-003  # SDD Core Methodology - Spec Kit artifact conformity (DR-055 bucket A)
 aspects: [spec-kit-conformity, artifacts, validation, scaffold, templates, tier-0]
 relates_to: [DR-055, DR-027, DR-004, "#684", SPEC-413]
+implements: none
+implements_reason: >-
+  Specify phase only. Which files this spec will own is decided at Plan; the candidates are
+  packages/minspec/src/lib/spec-layout.ts, packages/minspec/src/lib/spec-validator.ts, packages/minspec/src/lib/template-registry.ts, packages/minspec/src/lib/spec-manager.ts, packages/minspec/src/views/spec-tree-provider.ts, plus new tests (listed under Open items for Plan).
 phases:
   specify: in-progress
   clarify: pending
