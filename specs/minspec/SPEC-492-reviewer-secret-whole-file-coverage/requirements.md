@@ -129,23 +129,28 @@ skip test and its notice rightly name only the gating secret. Each place needs i
     has an approval record, needs re-approval.
   - (b) Keep the list in FR-4 and add a test comparing it to the export. Cost: a test parsing spec
     prose is fragile, and every secret change then re-stales SPEC-033's approval.
+  **Recorded selection:** (a), remove the secret names from SPEC-033 FR-4 and point to the FR-5 export - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **D-2 — Is the `ACTIVATION` header checked or generated?**
   - **(a, rec) Checked** (FR-1, FR-2). Cost: it stays hand-written, so only names are guaranteed,
     not that the surrounding instructions are right.
   - (b) Generated from the export. Cost: a new generator writing into a workflow file, for a long
     comment that is mostly explanation.
+  **Recorded selection:** (a), checked - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **D-3 — `ANTHROPIC_API_KEY` is not in the `ACTIVATION` header today.**
   - **(a, rec) Add a short optional step for it to the header** and require it like the others.
     Cost: touches `ai-review.yml` (comment only), so the PR is a machinery PR needing a human merge.
   - (b) Exempt it, with the reason recorded in the test. Cost: that name can go stale unnoticed,
     except in `secrets.*` references.
+  **Recorded selection:** (a), add a short optional step for `ANTHROPIC_API_KEY` to the header - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **D-4 — How far does "whole-file" reach?**
   - **(a, rec) The named regions in FR-1.** Cost: a stale name in another comment or message, or in
     `ready-to-merge.yml`'s header, is not caught.
   - (b) Apply FR-2 to every line of both workflows. Cost: a long non-secret allowlist that most
     workflow edits would have to touch.
+  **Recorded selection:** (a), the named regions in FR-1 - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **D-5 — Is the render function (FR-5) built before it has a caller?**
   - **(a, rec) Yes, with its test,** because #825 asks for it. Cost: unused production code until
     SPEC-033's surface is built.
   - (b) Ship only the data and FR-6, and leave rendering to SPEC-033. Cost: #825's second item is
     only partly delivered, and SPEC-033 must be told to use the export.
+  **Recorded selection:** (a), yes, built with its test - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
