@@ -8,6 +8,10 @@ epic: EPIC-009  # Team Readiness
 aspects: [ux, webview, provenance, review-lane, preference, tier-0, offline, no-silent-gate]
 depends_on: [DR-057, SPEC-014, SPEC-018]  # DR-057 s4 owns the decision; the hosting webview is open, see D-5
 relates_to: [DR-051, DR-047, DR-033, DR-004, DR-078, SPEC-022, "#712", "#735", "#736"]
+implements: none
+implements_reason: >-
+  Specify phase only. Which files this spec will own is decided at Plan; the candidates are
+  packages/minspec/src/views/spec-panel.ts (the banner), packages/minspec/src/lib/config.ts (the preference key) and packages/minspec/package.json.
 phases:
   specify: done
   clarify: pending

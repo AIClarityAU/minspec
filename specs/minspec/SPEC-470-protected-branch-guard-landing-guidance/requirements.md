@@ -7,6 +7,10 @@ product: minspec
 epic: EPIC-003  # SDD Core Methodology - the scaffolded harness (CLAUDE.md + pre-commit hook) is the SDD scaffold
 aspects: [protected-branch-guard, scaffold, templates, branch-lifecycle, guidance, tier-0]
 relates_to: ["#1563", "#1041", "#1064", "#1115", DR-080, SPEC-057, SPEC-032, SPEC-260]
+implements: none
+implements_reason: >-
+  Specify phase only. Which files this spec will own is decided at Plan; the candidates are
+  packages/minspec/src/lib/template-registry.ts (the pre-commit hook template's minspec_branch_guard and CLAUDE_MD_TEMPLATE).
 phases:
   specify: in-progress
   clarify: pending

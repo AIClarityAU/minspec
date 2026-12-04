@@ -6,6 +6,10 @@ tier: T3
 product: minspec
 epic: EPIC-003  # SDD Core Methodology — the frontmatter a spec carries and the gate that checks it says true things
 relates_to: [SPEC-022, SPEC-042, SPEC-054, DR-012, DR-034, "#974", "#1510", "#971"]
+implements: none
+implements_reason: >-
+  Specify phase only. Which files this spec will own is decided at Plan; the candidates are
+  packages/minspec/src/lib/approval-store.ts (hashLockReminder) and packages/minspec/src/lib/spec-validator.ts (the FR-3 gate), plus tests.
 ---
 
 # SPEC-479: A spec's approval-location notice must name the file that holds its record, and a gate must check it

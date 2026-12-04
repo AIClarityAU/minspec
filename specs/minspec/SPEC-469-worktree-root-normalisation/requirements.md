@@ -7,6 +7,10 @@ product: minspec
 epic: EPIC-003  # SDD Core Methodology (dev-infrastructure hygiene)
 aspects: [worktrees, dispatch, infra, hygiene]
 relates_to: ["#1397", "#1393"]
+implements: none
+implements_reason: >-
+  Specify phase only. Which files this spec will own is decided at Plan; the candidates are
+  scripts/new-worktree.sh, scripts/dispatch-issue.sh, scripts/lib/issue-lease.sh, and a new audit script beside scripts/check-primaries-clean.sh (Decision 4).
 phases:
   specify: in-progress
   clarify: pending

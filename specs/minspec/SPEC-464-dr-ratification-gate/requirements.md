@@ -7,6 +7,10 @@ product: minspec
 epic: EPIC-003  # SDD Core Methodology - code-change safety
 aspects: [validation, decision-register, lifecycle, tier-0]
 relates_to: [DR-064, DR-069, DR-003, "#1081", "#1066", "#137"]
+implements: none
+implements_reason: >-
+  Specify phase only. Which files this spec will own is decided at Plan; the candidates are
+  scripts/validate-frontmatter.ts (Decision 4 places the gate there), plus its tests.
 phases:
   specify: in-progress
   clarify: pending
