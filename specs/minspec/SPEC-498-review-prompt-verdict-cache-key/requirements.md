@@ -128,6 +128,8 @@ Out:
 - (b) Close #1647 as already met, and add one requirement to SPEC-292 to bind its policy text.
   Cost: cheapest, but the next new prompt input has no gate.
 
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **D2 - SPEC-292's policy and constitution text: bound into the key?** This contradicts a recorded
 choice in SPEC-292's design, so it is yours.
 - **(a) (rec) Bind both.** It is review prompt text, which is what #1647 asks to bind. Cost: any
@@ -138,6 +140,8 @@ choice in SPEC-292's design, so it is yours.
 - (b) Keep SPEC-292's choice and list both as named exceptions in the FR-2 test. Cost: a pass can
   be carried although the rules the voters judge by have changed.
 
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **D3 - A pass already standing on an unchanged head when the prompt changes.** The key is checked
 only on a push, so that pass stays until the branch moves.
 - **(a) (rec) Leave it.** DR-104 records that `main` requires a branch to be up to date before
@@ -147,6 +151,8 @@ only on a push, so that pass stays until the branch moves.
   the all-at-once spend the issue warns about, on every prompt edit, plus a new workflow only you
   can push.
 
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **D4 - The two unused reuse functions (facts 6 and 7).**
 - **(a) (rec) Require the key in `selectVotersToRun`; remove `findReattestableVerdict`.** DR-097
   is accepted, so its function stays. Cost: removal touches the churn report's text that names it,
@@ -154,12 +160,16 @@ only on a push, so that pass stays until the branch moves.
 - (b) Require the key in both. Cost: maintains an unused path.
 - (c) Remove both. Cost: undoes the code of an accepted decision, which would need a new record.
 
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **D5 - The model behind the `opus` alias.**
 - **(a) (rec) Name a full model id in `review-branch.sh`,** so a model change is a script edit the
   key already sees. Cost: model upgrades become manual, and a retired id fails every review
   until bumped.
 - (b) Keep the alias and record it as a known unbound input. Cost: a pass from an older model can
   be carried.
+
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Alternatives rejected
 
