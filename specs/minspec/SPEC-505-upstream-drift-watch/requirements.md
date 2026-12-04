@@ -333,16 +333,19 @@ Each question names a recommended option **(rec)** and what that option costs.
     Invariants).
   - (b) No, ask every time. Cost: about one more item a week on the history so far, of the kind
     you have said you rubber-stamp.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **Q2 - How often to evaluate?**
   - (a) **(rec)** Weekly at most, plus at once when a copied row's file changes. Cost: up to 0.2 M
     tokens (about 0.3% of a week) in a heavy week.
   - (b) Every two weeks. Cost: larger diffs, and up to two weeks in which a copied rule can be
     stale.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **Q3 - Which upstreams from day one?**
   - (a) **(rec)** pstack and the existing agency-agents copy. Cost: the first agency-agents run
     covers 364 commits of drift, though only the 6 mapped files are judged.
   - (b) pstack only. Cost: the existing pin stays unwatched, which is the fault #2705 exists to
     end.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **Q4 - Where do the lock and ledgers live?** (New: #2705 proposed `docs/upstreams/` but did not
   check it against the docs corpus. It is inside: `scripts/lib/docs-corpus.sh:26` withholds
   auto-merge there, so FR-14's no-keystroke merge cannot happen as written.)
@@ -357,6 +360,7 @@ Each question names a recommended option **(rec)** and what that option costs.
     moves a human-owned boundary.
   - (c) `docs/upstreams/`, and accept that every pin move waits for your merge. Cost: this is Q1
     option (b) in practice, whatever Q1 says.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **Q5 - How does a "take" decision (FR-15) and the monthly line (FR-16) reach you?** A CI job
   cannot write to your host-side queue.
   - (a) **(rec)** The workflow opens one issue labelled for founder decisions (label fixed at
@@ -368,6 +372,7 @@ Each question names a recommended option **(rec)** and what that option costs.
   - (b) The chief-of-staff runner itself reads the standing issues and the run artifacts, and
     writes queue items, with nothing founder-facing on GitHub. Cost: if the runner is down,
     nothing reaches you, and no CI witness shows that it is down.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Rejected alternatives
 
