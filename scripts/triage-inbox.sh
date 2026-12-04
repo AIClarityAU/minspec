@@ -361,11 +361,34 @@ CONTENT
   CURRENT_LABELS=$(echo "$ISSUE_JSON" | jq -r '[.labels[].name] | join(",")')
   for h in human tier specify info built-spec unknown; do
     [[ "hold:${h}" == "$HOLD_LABEL" ]] && continue
-    [[ ",${CURRENT_LABELS}," == *",hold:${h},"* ]] || continue
     SUPERSEDED="${SUPERSEDED},hold:${h}"
   done
 
-  if ! gh issue edit "$ISSUE" --repo "$REPO" --remove-label "$SUPERSEDED" >/dev/null 2>&1; then
+  # Removing a label the issue does not carry is a no-op, not a failure (#4097):
+  # `agent-crashed` and friends do not exist repo-wide, so naming them made `gh`
+  # reject the request and the retry warn "could not clear" on every release.
+  # Keep only the labels this issue actually wears; a present label that then
+  # fails to clear still warns below.
+  #
+  # Filter against a FRESH read, not ISSUE_JSON: that was read before the slow classify
+  # call, and a label added meanwhile (`needs-human-review` from dispatch, a ready label
+  # from a concurrent triage) would otherwise never be removed - a stale human-gate label
+  # then blocks the valid verdict at dispatch. If the re-read fails, fall back to the
+  # earlier snapshot rather than skip the clear.
+  local _kept="" _l _now _fresh
+  local -a _cand
+  if _fresh=$(gh issue view "$ISSUE" --repo "$REPO" --json labels 2>/dev/null) \
+     && _now=$(echo "$_fresh" | jq -r '[.labels[].name] | join(",")' 2>/dev/null); then
+    CURRENT_LABELS="$_now"
+  fi
+  IFS=',' read -r -a _cand <<< "$SUPERSEDED"
+  for _l in "${_cand[@]}"; do
+    [[ ",${CURRENT_LABELS}," == *",${_l},"* ]] && _kept+="${_kept:+,}${_l}"
+  done
+  SUPERSEDED="$_kept"
+
+  local clear_failed=""
+  if [[ -n "$SUPERSEDED" ]] && ! gh issue edit "$ISSUE" --repo "$REPO" --remove-label "$SUPERSEDED" >/dev/null 2>&1; then
     # `gh` resolves label NAMES against the repo's label set and fails the whole
     # request if any one of them does not exist there — which would leave EVERY
     # superseded label in place, `inbox` included, re-triaging this issue forever.
@@ -376,7 +399,20 @@ CONTENT
       gh issue edit "$ISSUE" --repo "$REPO" --remove-label "$one" >/dev/null 2>&1 || failed+="${one} "
     done
     if [[ -n "$failed" ]]; then
+      clear_failed="$failed"
       echo "WARNING: could not clear superseded label(s) on #$ISSUE: ${failed}— if a human-gate label lingers it will keep countermanding this verdict at dispatch; clear it by hand." >&2
+    fi
+  fi
+
+  # #4169: a dispatchable verdict releases a held issue's labels above, so it releases the
+  # local `minspec-held` second witness too, or dispatch refuses [held] forever. Same limits
+  # as the labels: a quarantine is never laundered by re-triage (--keep-quarantine also
+  # covers the case where the quarantine LABEL write never landed), and a label that would
+  # not clear leaves the issue held.
+  if [[ "$LABEL" == "agent-ready" || "$LABEL" == "agent-ready-specify" ]] \
+     && [[ -z "$clear_failed" && ",${CURRENT_LABELS}," != *",agent-quarantined,"* ]]; then
+    if ! "$READY_CHECK" --clear-held "$ISSUE" --keep-quarantine; then
+      echo "WARNING: could not clear the minspec-held marker for #$ISSUE; delete it by hand or dispatch will keep refusing [held]." >&2
     fi
   fi
 

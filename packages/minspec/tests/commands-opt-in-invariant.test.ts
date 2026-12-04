@@ -1569,9 +1569,8 @@ describe('SPEC-096 FR-10: the routes the trace measured', () => {
       expectNoRejection(run, commandId);
       expectNoMarker(run);
       expectFolderUnchanged(run);
-      // The refusal reaches the user, inside that command's own failure message.
-      expect(run.shown.map((s) => s.level)).toEqual(['error']);
-      expect(run.shown[0].message).toContain(refusalFor(session.dir));
+      // #2507: the refusal as it stands, not inside the command's own failure sentence.
+      expect(run.shown).toEqual([{ level: 'error', message: refusalFor(session.dir), buttons: [], argCount: 1 }]);
       expect(run.shown[0].message).not.toMatch(SUCCESS_WORDS);
       session.close();
     }
