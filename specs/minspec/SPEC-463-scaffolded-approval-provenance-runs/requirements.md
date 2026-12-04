@@ -98,9 +98,11 @@ this spec covers.
   - **B** Keep `|| true`, rely on FR-1's test alone. Cost: a runtime-only failure (e.g. no `python3` on
     the CI runner, git too old) still degrades silently in adopters; the test cannot see their runners.
   - **C** Fail the review run. Cost: an optional evidence note could block every adopter PR; disproportionate.
+  **Recorded selection:** A, inject an explicit `PROVENANCE UNAVAILABLE: <exit code>` line when the script is present but fails - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17, DR-123, which covers T3; this T2 spec takes the same form under the founder's inbox in90 direction to act on recommendations). Approving this spec ratifies it.
 - **DQ-2 — Close #1076 as already-satisfied apart from FR-1/FR-4?** **(rec)** Yes: link this spec from the
   issue and close it when FR-1 and DQ-1's outcome land. Cost: none material; the alternative (leaving it
   open) keeps a misleading "not shipped" signal.
+  **Recorded selection:** yes, link this spec from #1076 and close it when FR-1 and DQ-1's outcome land - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17, DR-123, which covers T3; this T2 spec takes the same form under the founder's inbox in90 direction to act on recommendations). Approving this spec ratifies it.
 
 ## Follow-ups (tracked)
 
