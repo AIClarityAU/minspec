@@ -107,10 +107,17 @@ function frontmatterBlock(content: string): string {
   return m ? m[1] : '';
 }
 
+/** Drop one MATCHED pair of surrounding quotes; a lone quote stays, so it still dangles. */
+function unquote(item: string): string {
+  return item.replace(/^(["'])(.*)\1$/, '$2').trim();
+}
+
 /**
  * Parse a `kind: [A, B, C]` inline-array frontmatter line into `Edge[]` from
  * `fromId`. The value may carry a trailing inline `# comment` after the `]`,
  * which is dropped (the regex stops at the first `]`). Empty/absent ⇒ no edges.
+ * Items may be quoted: YAML reads `["SPEC-1"]` and `[SPEC-1]` as the same list,
+ * so the quotes are never part of the ref (#4226).
  */
 function parseEdgeArray(fmBlock: string, kind: EdgeKind, fromId: string): Edge[] {
   const re = new RegExp(`^${kind}:[ \\t]*\\[([^\\]]*)\\]`, 'm');
@@ -118,7 +125,7 @@ function parseEdgeArray(fmBlock: string, kind: EdgeKind, fromId: string): Edge[]
   if (!m) return [];
   return m[1]
     .split(',')
-    .map((s) => s.trim())
+    .map((s) => unquote(s.trim()))
     .filter((s) => s.length > 0)
     .map((to) => ({ kind, from: fromId, to }));
 }

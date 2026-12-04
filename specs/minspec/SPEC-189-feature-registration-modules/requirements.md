@@ -309,6 +309,8 @@ lines at `7322e031`. Correcting that figure is SPEC-136's job, not this spec's.)
   import `commands/`, so feature-to-feature imports cannot be banned without a filename-based
   rule, and the directory mixes handlers with wiring.
 
+**Recorded selection:** Option A - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 ### DQ-2 - Generate `contributes.commands` from the code, or keep checking it?
 
 - **A (rec)** - keep `package.json` hand-authored; check it (FR-6). Drift for command ids is
@@ -325,6 +327,8 @@ lines at `7322e031`. Correcting that figure is SPEC-136's job, not this spec's.)
   SPEC-086's tests read, and every hand edit to `contributes` is overwritten - a new failure
   mode for a gain the parity test already delivers. Raises the tier to T4.
 
+**Recorded selection:** Option A - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 ### DQ-3 - How do features ask each other to refresh?
 
 - **A (rec)** - a small typed event set on `ActivationContext` (`specsChanged`,
@@ -337,6 +341,8 @@ lines at `7322e031`. Correcting that figure is SPEC-136's job, not this spec's.)
   late-bound - a feature that calls a hook before its owner registered gets a no-op, which is
   an order dependency the type system does not see.
 
+**Recorded selection:** Option A - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 ### DQ-4 - Does FR-5's error notification show in a folder without `.minspec/`?
 
 - **A (rec)** - yes. A feature failing to start is an extension defect, not a MinSpec
@@ -346,6 +352,8 @@ lines at `7322e031`. Correcting that figure is SPEC-136's job, not this spec's.)
   already can today.
 - **B** - output channel only when not opted in. *Cost:* the failure is invisible to the one
   user who has not opted in yet, and arguably reads as an invariant-3 carve-out of invariant 2.
+
+**Recorded selection:** Option A - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ### DQ-5 - Sequencing against in-flight work
 
@@ -358,6 +366,8 @@ lines at `7322e031`. Correcting that figure is SPEC-136's job, not this spec's.)
 - **B** - one pull request. *Cost:* conflicts with every in-flight pull request that touches
   `extension.ts` at once - the exact merge-conflict cost #694 exists to remove - and a single
   ~1,000-line diff to review.
+
+**Recorded selection:** Option A - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Why no new DR
 
