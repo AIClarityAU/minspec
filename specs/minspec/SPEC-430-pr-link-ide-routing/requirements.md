@@ -102,6 +102,7 @@ comment threads, checkout or sync. Link routing only.
   verify it against a real install. (b) an internal command such as `pr.openDescription`:
   needs a PR object, not a URL, so it is not a drop-in. (c) Open the PR page in VS Code's
   Simple Browser: stays in-IDE but is not the extension's review UI.
+  **Recorded selection:** (a), the `vscode://` URI handler via `vscode.env.openExternal`, verified against a real install at Plan - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **D2 - rewrite links in generated CLAUDE.md?** (a) **(rec)** No: generated text is committed
   and shared, so a `vscode://` link would be dead for teammates and CI without the extension,
   and is stale the moment the extension is removed; cost: the user's "one CLAUDE.md line"
@@ -109,9 +110,12 @@ comment threads, checkout or sync. Link routing only.
   gated on detection: delivers the idea; cost: the cross-machine breakage above plus a
   committed file that changes by machine. (c) Instead add one CLAUDE.md *instruction* telling
   the agent to use the in-IDE form only in its own chat output, with no link rewriting.
+  **Recorded selection:** (a), no rewriting of links in generated CLAUDE.md - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **D3 - webview and signpost surfaces.** The issue says they show `/pull/` links; I found
   none in `packages/*/src`. Options: (a) **(rec)** treat FR-1 as covering only the two
   verified sites and add each further surface as it is found, cost: the issue's wording
   overstates the work done; (b) hold the spec until the user points at a concrete surface.
+  **Recorded selection:** (a), FR-1 covers the two verified sites; each further surface is added when found - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **D4 - non-VS-Code hosts (#531).** `getExtension` returns undefined there, so the browser
   fallback applies with no extra work. Confirm that is the whole answer.
+  **Recorded selection:** yes, the browser fallback is the whole answer for non-VS-Code hosts - the option the spec's own text recommends ("the browser fallback applies with no extra work"), copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
