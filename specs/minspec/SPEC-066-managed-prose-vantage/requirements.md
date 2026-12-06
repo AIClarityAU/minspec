@@ -13,6 +13,9 @@ relates_to: [DR-090, DR-011, DR-037, DR-051, SPEC-033, SPEC-043]
 implements: [packages/minspec/src/lib/prose-vantage.ts, packages/minspec/tests/managed-prose-vantage.test.ts]
 # `affects:` = modified but owned elsewhere. The registry, the portability suite, the
 # generated embed, and the seven managed files whose prose is repaired.
+# Hand-off: `scripts/hooks/canonical.py:14` is already discharged by SPEC-070 (OQ-10,
+# resolved by the founder 2026-09-25; SPEC-070 corrects it alongside its FR-2). Do not
+# re-touch or re-break that line; SPEC-070 AC-24 asserts it on the rendered template bytes.
 affects: [packages/minspec/src/lib/template-registry.ts, packages/minspec/src/lib/ci-review-templates.ts, packages/minspec/tests/managed-region-templates.test.ts, scripts/hooks/canonical.py, scripts/lib/agent-context.sh, scripts/roles/reviewer.md, scripts/roles/security.md, scripts/roles/architect.md, scripts/roles/skeptic.md, .github/workflows/docs-lane.yml]
 phases:
   specify: done
