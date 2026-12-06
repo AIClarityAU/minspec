@@ -20,8 +20,8 @@ phases:
 # SPEC-047 - Plan
 
 **Reads:** [requirements.md](requirements.md), hash-locked by its approval and not edited by
-this plan. Its FR-1 and RD-1 were later amended by #3474 (see "RD-1 settled" below), which
-voids that approval until it is re-approved. **Tasks:** [tasks.md](tasks.md). Evidence below was read on `main` at 989fdc61 on
+this plan. Its FR-1 and RD-1 were amended in a separate change, #3474 (see "RD-1 settled"
+below), which voids that approval until it is re-approved. **Tasks:** [tasks.md](tasks.md). Evidence below was read on `main` at 989fdc61 on
 2026-10-31.
 
 ## Approach
@@ -44,7 +44,10 @@ registry as unbuilt (`implements: none`, with `SECTION_REGISTRY` and `core-end` 
 code), and its specified entries are keyed on section headings, so a file cannot be one of its
 entries. The plan could not choose without overriding an approved sentence.
 
-#3474 took option (a), the recommendation this plan carried: FR-1 and RD-1 now put the map in
+#3474 took option (a), a standalone map. The plan on main carried no recommendation and no
+lettered options, and tasks.md gated T6-T10 on a founder decision on RD-1. The pick of (a) was
+made by an agent, not the founder; approving the amended `requirements.md` is what ratifies it.
+FR-1 and RD-1 now put the map in
 `packages/minspec/src/lib/audience-map.ts`, the file `requirements.md` already declares under
 `implements`, keyed on file names. SPEC-013 moved from `depends_on` to `relates_to`. Options not
 taken, and the cost of this one, are recorded in RD-1 itself. Editing the approved text voids
