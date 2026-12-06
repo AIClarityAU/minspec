@@ -111,10 +111,13 @@ is inert.
     change for a cosmetic gain, and may need a DR.
   - **C: replace and emit only a machine-readable one-line marker** (e.g. an HTML comment with the
     verdict token). Cost: new contract the readers must parse; fix agent loses the findings text.
+  **Recorded selection:** Option A - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-2 — Architect block.** The issue names two fences; two more exist (`ARCHITECT_BLOCK` and `SKEPTIC_BLOCK`). **(rec)**
   render all four for consistency; cost: slightly larger diff.
+  **Recorded selection:** render all four blocks - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-3 — Caps.** **(rec)** 400 chars per finding description, 30 findings, 8000 total; cost: long
   genuine findings are cut (the raw block under DQ-1 option A still has them).
+  **Recorded selection:** the stated caps (400 chars per finding, 30 findings, 8000 total) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Out of scope
 
