@@ -50,51 +50,51 @@ Test files named without a path are in `packages/minspec/tests/`.
 
 ## 1 - The pure judge (first build pull request; no behaviour change)
 
-- [ ] **1.1 Facts types and the guard table skeleton** (FR-1; AC-1).
+- [x] **1.1 Facts types and the guard table skeleton** (FR-1; AC-1).
   *Files:* `scripts/lib/delegated-approval-lane.ts`, `delegated-approval-lane.test.ts`.
   *Prerequisites:* none. *Test:* `LANE_GUARDS` ids and order equal the design's table
   (`repo`, `item-1` to `item-11`) with their phases; `judgeLane` returns `refused` with
   `error: true` and never throws when a guard throws; an input missing any fact is an error
   refusal. Facts carry `authorType` as `string | undefined`.
-- [ ] **1.2 Object guards: items 4, 5 and 6** (FR-5; AC-1).
+- [x] **1.2 Object guards: items 4, 5 and 6** (FR-5; AC-1).
   *Files:* as 1.1. *Prerequisites:* 1.1. *Test:* one fixture per refusal, each asserting its
   guard id: a third path; a record path that does not match the spec; a non-regular mode; spec
   added rather than modified; a body byte changed outside `status:`/`phases:`; base status
   `planning`; head status `specifying`; record hash equal to the head's but not the base tip's
   (the #3088 class); a body `**Status:**` rewrite (the #3362 class). A behind head is judged on
   its change from the merge base. Mutant: the table without the guard passes each fixture.
-- [ ] **1.3 Record, delegation and approvable: items 7 and 8** (FR-6; AC-1).
+- [x] **1.3 Record, delegation and approvable: items 7 and 8** (FR-6; AC-1).
   *Files:* as 1.1. *Prerequisites:* 1.2. *Test:* unknown key; `approvedBy` or `actor` not the
   bot; `basis` not `delegation:<id>`; `act` not `spec-approval`; tier mismatch; a record with no
   actor fields (classifies `founder-legacy`, must refuse); `checkApprovalActor` failure against
   the base's delegations file; Clarify open on the base (the #3087/#3091 class);
   `specNotApprovable` refusing (injected predicate, asserted called with the judged base sha).
   Mutants as 1.2.
-- [ ] **1.4 Author, commits, labels: items 2 and 3, and `repo`** (FR-2, FR-3, FR-4; AC-1).
+- [x] **1.4 Author, commits, labels: items 2 and 3, and `repo`** (FR-2, FR-3, FR-4; AC-1).
   *Files:* as 1.1. *Prerequisites:* 1.1. *Test:* type `User` with the bot login; type `Bot` with
   another login; draft; fork head; non-default base; a non-merge commit by another login;
   listing length short of `commits`; a merge commit whose own change touches the spec; each of
   `ai-review:changes`, `ai-review:blocked`, `needs-human-review` (D2 a), `hold:human` (the #3085
   class); no `ai-review:pass`; a hand-off comment; repo `AIClarityAU/memory-fabric`; any other
   repo. The branch name is varied in one fixture to show it is never read. Mutants as 1.2.
-- [ ] **1.5 Verdict re-read: item 9** (FR-6; AC-1).
+- [x] **1.5 Verdict re-read: item 9** (FR-6; AC-1).
   *Files:* as 1.1. *Prerequisites:* 1.3. *Test:* content PR unknown; not merged;
   `judgeHeadReviewPass` refusing; returned URL not the record's `verdictBy`; spec hash at the
   content PR's head not the record's. The reviewer is resolved from `REPOSITORY_REVIEWER_ENV`
   with environment overrides, as the drain's entry points do (#4175). Mutants as 1.2.
-- [ ] **1.6 `judgeChecks`: item 10 and the D1 ceiling** (FR-10; D1; AC-1).
+- [x] **1.6 `judgeChecks`: item 10 and the D1 ceiling** (FR-10; D1; AC-1).
   *Files:* as 1.1. *Prerequisites:* 1.1. *Test:* all green; a required check absent; a required
   check from the wrong App; a non-required check `failure` (the #3357 class); `neutral` and
   `skipped` pass; a `pending` status; zero checks refuses; pending with the head 44 minutes old
   is `pending`, 46 minutes old is `stale` (skipped by name). Mutant: removing the item-10 guard
   lets a red head through.
-- [ ] **1.7 Run-level guards: item 1 and the merge pin, item 11** (FR-2, FR-10; AC-1, AC-10).
+- [x] **1.7 Run-level guards: item 1 and the merge pin, item 11** (FR-2, FR-10; AC-1, AC-10).
   *Files:* as 1.1. *Prerequisites:* 1.1. *Test:* DR-119 `accepted` passes; `deprecated` is
   `lane: off`, not an error; unreadable frontmatter is an error; re-read base differs from the
   judged base refuses; `laneMergeArgs` always carries `sha=<judged head>`, `merge_method=squash`,
   the title with `(#n)` and the `Delegated-Approval-Lane:` trailer, and never an admin or
   auto-merge field. Mutants of both go red.
-- [ ] **1.8 Tripwire count** (FR-12, FR-13; AC-9).
+- [x] **1.8 Tripwire count** (FR-12, FR-13; AC-9).
   *Files:* `scripts/lib/delegated-approval-lane.ts`, `delegated-approval-lane-tripwire.test.ts`.
   *Prerequisites:* 1.1. *Test:* every AC-9 case on a real git history built in the test: a
   delegated and a founder re-approval over a lane record count 0; a layout move counts 0; a
@@ -102,13 +102,13 @@ Test files named without a path are in `packages/minspec/tests/`.
   deleted counts 0; two distinct undone are tripped; one is not; two older than 30 days are not;
   a shallow clone is an error. Plus: a spec removed with its record counts 1; a spec edited
   later without its record counts 0.
-- [ ] **1.9 `verifySquash` and `classifyUpdateResponse`** (FR-9, FR-11; AC-6, AC-8).
+- [x] **1.9 `verifySquash` and `classifyUpdateResponse`** (FR-9, FR-11; AC-6, AC-8).
   *Files:* `scripts/lib/delegated-approval-lane.ts`, `delegated-approval-lane.test.ts`.
   *Prerequisites:* 1.1. *Test:* wrong first parent and a third path both fail `verifySquash`;
   `UPDATE_REFUSED_ALLOWLIST` is empty, so every 403/422 classifies `unrecognised` (red); a
   synthetic allowlist entry (test-only argument) classifies `refused-permission`; 401, 5xx and a
   rate-limit 403 are red; a conflict body is `conflict`.
-- [ ] **1.10 FR-15 class fixtures as one table** (FR-15).
+- [x] **1.10 FR-15 class fixtures as one table** (FR-15).
   *Files:* `delegated-approval-lane.test.ts`. *Prerequisites:* 1.2 to 1.6. *Test:* the 16
   eligible shape is `eligible`; #3357, #3362, #3085, #3087, #3089, #3091, #3088 and #3090 each
   refuse with the reason DR-119's Context table gives. Every guard id in `LANE_GUARDS` is hit by
