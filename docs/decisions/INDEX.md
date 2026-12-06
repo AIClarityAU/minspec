@@ -986,4 +986,12 @@ The founder answered this as runner queue item clarsel on 2026-11-17 (words in t
 <!-- dr-summary:DR-124 auto=b3c6f8a249ed -->
 SPEC-022 FR-1 (specs/minspec/SPEC-022-approval-foundation/requirements.md:77) says approval ground truth is **committed** to the repo. Before #576 the approval record was only git-*tracked*: written to disk and left in the working tree. Nothing committed it. So an approval could sit uncommitted indefinitely, be lost to a checkout or a reset, or be swept into an unrelated commit by another session. "Committed ground truth" was a claim the code did not keep.
 <!-- /dr-summary:DR-124 -->
+
+## [DR-128 — Accepted decisions with no acceptance record are no longer grandfathered - they read unverified until the founder runs a one-time baseline, reversing SPEC-251 D2](DR-128.md)
+
+*Status: proposed · Date: 2026-12-07*
+
+<!-- dr-summary:DR-128 auto=9412cf9dffea -->
+About 100 decision records say `accepted` but have no acceptance record. SPEC-251 D2 grandfathered them; the founder chose differently (SPEC-313 Clarify D1, queue item c313d1, 2026-11-26). They read **unverified** until he runs a one-time **Baseline accepted decisions** command himself, which writes `migrated: true` records over the current text, so later edits show as changed and meet the body lock. **It binds nothing until he accepts it.**
+<!-- /dr-summary:DR-128 -->
 <!-- minspec:dr-index:end -->
