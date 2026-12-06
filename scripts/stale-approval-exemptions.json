@@ -1,9 +1,4 @@
 {
   "_comment": "Rule 30 (#1227) known-debt list. Specs whose committed approval sidecar was already stale on main when the rule landed (edited after approval, sidecar never refreshed). Re-approving is a human act (MinSpec: Approve Spec), so these downgrade to a visible WARN instead of stranding the build. Every entry needs a reason; an entry that is no longer stale warns so the list cannot rot. Remove each entry once the spec is re-approved.",
-  "exemptions": [
-    {
-      "path": "specs/minspec/SPEC-066-managed-prose-vantage/requirements.md",
-      "reason": "#2145 adds a canonical.py:14 hand-off note (discharged by SPEC-070 OQ-10) to affects:, which stales the 2026-09-21 approval by design; re-approval is a founder act (MinSpec: Approve Spec). Remove this entry once re-approved."
-    }
-  ]
+  "exemptions": []
 }
