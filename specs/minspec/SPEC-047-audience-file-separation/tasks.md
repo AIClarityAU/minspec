@@ -60,21 +60,23 @@ written before the code they cover.
   `packages/minspec/src/lib/slash-commands.ts`, `packages/minspec/tests/audience-separation.test.ts`.
   *Test:* both rendered bodies carry the rule; the existing shim tests stay green. *Needs:* none.
 
-## The map-and-warning slice (FR-1 to FR-5, AC-1 to AC-3, RD-2) - blocked
+## The map-and-warning slice (FR-1 to FR-5, AC-1 to AC-3, RD-2) - waits on re-approval
 
-Nothing below starts until the founder settles RD-1's missing registry (see "Open item" in
-design.md). If the answer moves the map out of `audience-map.ts`, these tasks are re-planned first.
+RD-1 is settled: #3474 amended FR-1 and RD-1 to a standalone map in `audience-map.ts` (see "RD-1
+settled" in design.md). The amendment voids the approval of `requirements.md`, so nothing below
+starts until that file is approved again. No task needed re-planning: each already kept the map
+in `audience-map.ts`.
 
 - [ ] **T6 - The map.** `AUDIENCE_MAP` defaults (`requirements.md` to PO; `design.md`, `tasks.md` to
   engineering), merged with `audienceFiles` from config, N rows.
   *Reqs:* FR-1, D-6. *Files:* `packages/minspec/src/lib/audience-map.ts`,
   `packages/minspec/src/lib/config.ts`, `packages/minspec/tests/audience-separation.test.ts`.
-  *Test:* defaults; an added role; `audiences` left unread. *Needs:* founder decision on RD-1, T1.
+  *Test:* defaults; an added role; `audiences` left unread. *Needs:* re-approval of amended `requirements.md`, T1.
 - [ ] **T7 - Mixed-file detector.** `findMixedAudienceContent(markdown)` per D-4 and D-5.
   *Reqs:* FR-2, D-4, D-5. *Files:* `packages/minspec/src/lib/audience-map.ts`,
   `packages/minspec/tests/audience-separation.test.ts`.
   *Test:* both headings; an `INV-` bullet; a match inside a code fence is ignored; `FR-`, `AC-` and
-  `RD-` lines are not flagged; CRLF. *Needs:* founder decision on RD-1, T6.
+  `RD-` lines are not flagged; CRLF. *Needs:* re-approval of amended `requirements.md`, T6.
 - [ ] **T8 - The warning rule.** `validateAudienceSeparation`, called from `validateSpec` beside
   `validateOwnership`: T3/T4 only, reading `tier:` only, skipping grandfathered specs, severity from
   config with `warn` as default. It covers a split `requirements.md` and a single-file spec alike.
@@ -82,15 +84,15 @@ design.md). If the answer moves the map out of `audience-map.ts`, these tasks ar
   `packages/minspec/src/lib/spec-validator.ts`, `packages/minspec/src/lib/spec-layout.ts`,
   `packages/minspec/tests/audience-separation.test.ts`.
   *Test:* AC-1 warns; AC-2 silent at T1; AC-3 warning by default and a pre-rule spec unaffected;
-  `error` when promoted. *Needs:* founder decision on RD-1, T7.
+  `error` when promoted. *Needs:* re-approval of amended `requirements.md`, T7.
 - [ ] **T9 - Repo gate wiring.** The corpus validator calls the same function, not a copy.
   *Reqs:* FR-5. *Files:* `scripts/validate-frontmatter.ts`,
   `packages/minspec/tests/audience-separation.test.ts`.
   *Test:* `npm run validate` adds zero warnings on the current corpus with the cut-off set, and one on
-  a planted post-cut-off fixture. *Needs:* founder decision on RD-1, T2, T8.
+  a planted post-cut-off fixture. *Needs:* re-approval of amended `requirements.md`, T2, T8.
 - [ ] **T10 - CODEOWNERS render and drift.** `renderCodeownersBlock` and `codeownersDrift` per D-3,
   reported as a warning with the expected block.
   *Reqs:* FR-1, RD-2, D-3. *Files:* `packages/minspec/src/lib/audience-map.ts`,
   `scripts/validate-frontmatter.ts`, `packages/minspec/tests/audience-separation.test.ts`.
   *Test:* in sync; a missing glob; an extra audience glob; team handles ignored; missing file gives a
-  visible note. *Needs:* founder decision on RD-1, T6, T9.
+  visible note. *Needs:* re-approval of amended `requirements.md`, T6, T9.

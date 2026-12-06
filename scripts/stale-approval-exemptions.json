@@ -1,4 +1,9 @@
 {
   "_comment": "Rule 30 (#1227) known-debt list. Specs whose committed approval sidecar was already stale on main when the rule landed (edited after approval, sidecar never refreshed). Re-approving is a human act (MinSpec: Approve Spec), so these downgrade to a visible WARN instead of stranding the build. Every entry needs a reason; an entry that is no longer stale warns so the list cannot rot. Remove each entry once the spec is re-approved.",
-  "exemptions": []
+  "exemptions": [
+    {
+      "path": "specs/minspec/SPEC-047-audience-file-separation/requirements.md",
+      "reason": "#3474 amended FR-1 and RD-1 (audience map moves from SPEC-013's unbuilt section registry to a standalone table in audience-map.ts). The approved text changed on purpose; remove this entry when SPEC-047 is re-approved."
+    }
+  ]
 }

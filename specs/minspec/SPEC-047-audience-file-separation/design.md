@@ -20,35 +20,43 @@ phases:
 # SPEC-047 - Plan
 
 **Reads:** [requirements.md](requirements.md), hash-locked by its approval and not edited by
-this plan. **Tasks:** [tasks.md](tasks.md). Evidence below was read on `main` at 989fdc61 on
+this plan. Its FR-1 and RD-1 were later amended by #3474 (see "RD-1 settled" below), which
+voids that approval until it is re-approved. **Tasks:** [tasks.md](tasks.md). Evidence below was read on `main` at 989fdc61 on
 2026-10-31.
 
 ## Approach
 
-Two slices, because one open item (below) stops only one of them.
+Two slices. The map-and-warning slice waits on re-approval of the RD-1 amendment (below); the
+scaffold slice does not.
 
 - **The scaffold-the-split slice (FR-6, AC-4, plus FR-5's cut-off).** Teach the existing
   `tasks.md` scaffolding to emit `design.md` too, and tell the `/minspec-specify` and
   `/minspec-plan` prompts to keep each audience in its own file. Needs no audience map.
 - **The map-and-warning slice (FR-1 to FR-5, AC-1 to AC-3, RD-2).** The audience map, the
-  mixed-file detector, the warning rule and the CODEOWNERS drift check. All of it waits for
-  the open item, since RD-1 says where the map and its heading data may live.
+  mixed-file detector, the warning rule and the CODEOWNERS drift check. All of it builds on
+  amended text, so it starts once the amended `requirements.md` is re-approved.
 
-## Open item, not decided here: RD-1's registry does not exist
+## RD-1 settled: a standalone map (amended by #3474)
 
-FR-1 and RD-1 are approved sentences: audience is "an attribute on SPEC-013's existing section
-registry", "not a parallel registry". SPEC-013's own frontmatter records that registry as
-unbuilt (`implements: none`, with `SECTION_REGISTRY` and `core-end` absent from all code), and
-its specified entries are keyed on section headings, so a file cannot be one of its entries.
-The same approved file declares `audience-map.ts` as owned and says "all new logic is isolated"
-there. This plan cannot choose between those without overriding an approved sentence, so it
-does not. Every task it blocks says so in `tasks.md`.
+This plan first left RD-1 open. FR-1 and RD-1 said audience is "an attribute on SPEC-013's
+existing section registry", "not a parallel registry". SPEC-013's own frontmatter records that
+registry as unbuilt (`implements: none`, with `SECTION_REGISTRY` and `core-end` absent from all
+code), and its specified entries are keyed on section headings, so a file cannot be one of its
+entries. The plan could not choose without overriding an approved sentence.
+
+#3474 took option (a), the recommendation this plan carried: FR-1 and RD-1 now put the map in
+`packages/minspec/src/lib/audience-map.ts`, the file `requirements.md` already declares under
+`implements`, keyed on file names. SPEC-013 moved from `depends_on` to `relates_to`. Options not
+taken, and the cost of this one, are recorded in RD-1 itself. Editing the approved text voids
+the approval, so T6-T10 start after `requirements.md` is approved again. Nothing in T6-T10 had to
+be re-planned: each already placed the map and its heading data in `audience-map.ts`.
 
 ## Decisions
 
 Each one below was **chosen by the planning agent on its recommendation; not a founder
 decision**. Each can be undone in under a day and none changes an approved sentence. They answer
-the questions on #1138 (SPEC-047's open design contradictions), except its RD-1 item above.
+the questions on #1138 (SPEC-047's open design contradictions). Its RD-1 item was settled by
+#3474, above.
 
 ### D-1 - The warning covers new specs, cut off by spec number (FR-3, FR-5, AC-1, AC-3)
 
@@ -115,7 +123,7 @@ is open, and DR-068 decision 1 removed the dependency on it.
 
 ### D-5 - The heuristic starts with what AC-1 names (FR-2)
 
-**Chosen, subject to the open item, which governs where this data lives.** Headings `Contracts` and
+**Chosen.** The data lives in `audience-map.ts` (RD-1 as amended). Headings `Contracts` and
 `Invariants`, and bullets opening `INV-`, outside code fences. Widening is a data edit.
 
 **Rejected.** DR-068's fuller list of engineering content: this spec's own approved
