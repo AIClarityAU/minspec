@@ -164,17 +164,21 @@ configurability.
     dispatch scripts do not read it, so the review-lane router (#735) could not honour it.
   - `workspaceState` (local, uncommitted). No file churn, but per-machine, invisible to
     CI/agents, and a lost workspace silently reverts to `authored` - the unsafe direction.
+  **Recorded selection:** a committed `.minspec/config.json` key; approving this spec also confirms the reading of DR-078 the option asks to have confirmed (lane = shared repo policy, not personal consent) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **D-2 Persistence of "Not now".** Session-only as written in FR-4 **(rec)** - cost: the
   banner nags each session until chosen. Alternative: a persisted "dismissed" flag - cost:
   a second piece of state, and a dismissed banner is easy to forget the repo ever had the
   option.
+  **Recorded selection:** session-only "Not now", as FR-4 is written - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **D-3 Should the drain consumer (#735) read this key directly or via the FR-6 predicate?**
   Via the predicate **(rec)** - one reader, so the two cannot disagree; cost: the shell
   dispatch scripts need a small shared helper or a generated flag file, which is a
   `scripts/` change in #735, not here.
+  **Recorded selection:** via the FR-6 predicate - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **D-4 Reverse path.** FR-5 says hand-edit only. Alternative: a palette command to
   revert. Rejected here because it is exactly the lane-selector DR-057 refuses; listed so a
   human can overrule knowingly.
+  **Recorded selection:** hand-edit only, as FR-5 is written; no revert command - the option the spec's own text recommends ("Rejected here because it is exactly the lane-selector DR-057 refuses"), copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 - **D-5 Which webview carries the banner.** The issue says "the spec webview", and no view
   of `design.md` exists in one.
@@ -186,6 +190,7 @@ configurability.
   - Wait for the custom editor (SPEC-018). The banner would sit on the document itself; cost:
     the feature is blocked on an unbuilt surface.
   Under the recommendation, FR-2 and AC-1 read "any spec shown in the panel".
+  **Recorded selection:** the existing `SpecPanel`, on any spec it shows - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **D-6 When the banner ships, given nothing honours the choice yet.**
   - **(rec) Ship it only with, or after, a consumer that reads the predicate (#735).** Cost:
     this issue waits on that one.
@@ -195,11 +200,13 @@ configurability.
   also an interactive `/plan` run. Cost of the recommendation: a plan written by `/plan` in
   your own session is not rerouted. The role found for doc generation
   (`scripts/roles/tasks.md`) produces `tasks.md` only.
+  **Recorded selection:** ship only with, or after, a consumer that reads the predicate (#735); "future `design.md`" covers drain or agent generation only - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **D-7 `plan.md` in spec-kit layouts.** "View Design" treats `plan.md` as the design
   document, but DR-057 keys on the name `design.md`. **(rec) Cover both names under the one
   preference** - cost: widens DR-057's filename rule, and FR-6 and AC-5 gain a `plan.md`
   row. Alternative: `design.md` only - cost: in a spec-kit repo the banner promises review
   for plans that are never routed, so it would have to be hidden there.
+  **Recorded selection:** cover both `design.md` and `plan.md` under the one preference - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Out of scope / follow-ups
 

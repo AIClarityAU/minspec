@@ -319,9 +319,8 @@ this spec does not edit the accepted DR (see Out of Scope).
 
 ## Decisions needed (Clarify)
 
-D1 to D5 each carry an agent-recorded selection of the recommended option. An agent copied
-the (rec) option; no human chose it. D6 is OPEN, with no selection recorded; the requirements
-are written under its recommended option. Approving this spec ratifies the selections; change any
+D1 to D6 each carry an agent-recorded selection of the recommended option. An agent copied
+the (rec) option; no human chose it. Approving this spec ratifies the selections; change any
 before approving to choose otherwise.
 
 ### D1 - Where does witness B (the home-directory scan) live?
@@ -386,11 +385,11 @@ before approving to choose otherwise.
 
 **Recorded selection:** (a) - recommended option, copied by an agent, not chosen by a human.
 
-### D6 - How does a run that found no surface at all (P = 0) report? - OPEN
+### D6 - How does a run that found no surface at all (P = 0) report?
 
 Added on revision after review: as first written, P = 0 exited 0 with a warning line, and the
 session-start hook printed only on a non-zero exit, so a wrong or empty `HOME` was silent at
-session start, the same as a clean scan. No selection is recorded yet.
+session start, the same as a clean scan.
 
 - **(a) Exit 2, the could-not-check outcome, with the reason line (rec).** FR-9 and FR-11 are
   written under this option. Costs: a machine that genuinely has none of the FR-5 files (a
@@ -402,6 +401,8 @@ session start, the same as a clean scan. No selection is recorded yet.
 - **(c) A distinct exit 3 for "nothing looked at", printed by the hook as its own line.**
   Costs: a fourth exit code for callers to know, for an outcome that (a) already reports
   without one.
+
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Why no new DR
 
