@@ -66,8 +66,12 @@ In: worktree root naming in `scripts/new-worktree.sh`; the dispatch base path; a
    - (b) Keep `basename` of the checkout, but lowercase it. Simpler, but a rename of the clone silently forks the root again.
    - (c) Keep current behaviour and only audit. Leaves the ambiguity to regenerate.
    Note: the issue calls `MinSpecPro` "the standard"; (a)/(b) would make lowercase canonical instead, or the literal can be set to `MinSpecPro`. Which spelling wins is yours.
+   **Recorded selection (mechanism only):** (a), a fixed literal from `.minspec/` config, falling back to the lowercased basename - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). **Open, reserved for the founder:** which spelling the literal holds (`MinSpecPro` or lowercase); the text above says "Which spelling wins is yours", so no agent pick is recorded for it.
 2. **Dispatch base location.**
    - (a) **`~/code/.worktrees/<root>/agent/`** (rec): survives restart, same place humans look. Cost: agent trees mix with human trees in one directory tree, and the container must have that path mounted writable (unverified here).
    - (b) A separate persistent dir such as `~/code/.worktrees-agent/`. Cleaner split, one more root to audit.
+   **Recorded selection:** (a), `~/code/.worktrees/<root>/agent/` - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 3. **Delivery order.** Issue recommends dispatch path first, then relocation when quiet. (rec) Ship FR-1/FR-2 first, FR-3 audit second, FR-4/FR-5 sweep last, run only when few sessions are live. Cost: the 41 existing entries stay until the sweep runs.
+   **Recorded selection:** FR-1/FR-2 first, FR-3 audit second, FR-4/FR-5 sweep last, run only when few sessions are live - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 4. **Where the audit lives.** (rec) Extend `scripts/check-primaries-clean.sh` neighbours as a new standalone script; alternative is folding it into an existing check. Cost of rec: one more script to keep in step.
+   **Recorded selection:** a new standalone script beside `scripts/check-primaries-clean.sh` - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
