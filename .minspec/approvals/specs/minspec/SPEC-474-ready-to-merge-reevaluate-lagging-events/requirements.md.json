@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-474-ready-to-merge-reevaluate-lagging-events/requirements.md",
+  "specHash": "3f4d79ecfb9e8135820f375c8f5c329db9f6592ed00217775203b1662820838d",
+  "approvedAt": "2026-12-07T00:08:10.466Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-474-1203",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4251#issuecomment-7467191272"
+}

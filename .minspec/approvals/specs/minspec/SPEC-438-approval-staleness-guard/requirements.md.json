@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-438-approval-staleness-guard/requirements.md",
+  "specHash": "616edd761940ee2978a270ec9dddba8fa9c8d9e82f7ca40642721807b9b3e46c",
+  "approvedAt": "2026-12-06T22:14:26.202Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-438-1203",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4245#issuecomment-7465768499"
+}

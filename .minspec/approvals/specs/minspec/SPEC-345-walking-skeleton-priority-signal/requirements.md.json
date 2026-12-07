@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-345-walking-skeleton-priority-signal/requirements.md",
+  "specHash": "025f5eaf0531273a0bd11fcf57d48d985605f06e8e1ee8381f58b0eeb5aaecb5",
+  "approvedAt": "2026-12-06T19:49:49.642Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-345-1204",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4296#issuecomment-7398495516"
+}
