@@ -6,7 +6,7 @@ minspec-monorepo, managed with MinSpec SDD methodology.
 
 ## Core tenets
 
-Ranked; every rule in this file must trace to one (`.minspec/constitution.md`; its decision record, the core-tenets record, is proposed).
+Ranked; every rule in this file must trace to one (`.minspec/constitution.md`; its decision record, the core-tenets record DR-106, was accepted by the founder on 2026-11-28).
 
 1. **Make the founder's job smaller** - minimise human involvement. A human gate names the error only it catches, and is retired once rubber-stamped.
 2. **Minimise tokens, counting rework** - spend on ceremony only where it is cheaper than the expected fix.
@@ -76,6 +76,10 @@ Report the state you already observed; re-reading it from the git host is ordina
 
 A session here never offers `m` merge on its own pull request: report the observed state and stop (keys: `c` close, `d` diff, `r` re-review). Your job is unchanged - drive your PR to greenlit, then stop.
 Full rule, rationale and the stopgap caveat (#2056): `docs/claude-md-details.md#merge-funnel`; funnel spec: SPEC-044 FR-4b.
+
+## Workflow files are founder-push only
+
+An agent cannot push any change under `.github/workflows/` (no `workflows` permission, by design). Commit the fix on a branch and hand the push to the founder as one step. Detail: `docs/claude-md-details.md#workflows-permission-boundary`; DR-097, DR-103.
 
 ## Commands and locations
 

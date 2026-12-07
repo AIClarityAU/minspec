@@ -10,6 +10,7 @@ bear on a near-term decision, file it as an issue and strike it here with the is
 
 Newest first.
 
+- 2026-11-30 - when SPEC-136 (headless core) next needs re-approval for another reason, take up its three ZCode wording points in `requirements.md`, not before: its approval is live and any body edit voids it (same course as DR-098, #2330). (1) Context, "It can have a panel": say "desktop only, not used", and keep measurement 7, which SPEC-139 still relies on. (2) FR-20, "from a button the model cannot press": point to the person-only route SPEC-139 OQ-2 settles on, after the founder answers OQ-2 and probe OQ-M4 has run; this is requirement text, so do not assume the typed `/minspec-approve` (FR-17). (3) Risks: name that a project's own ZCode config can run code with no prompt (source reading, not run; SPEC-139 Risk 8), so it bears on BND-3. Until then SPEC-139 carries all three (source: #2725)
 - 2026-11-16 - `git-analyzer.ts:188-210` reads a version bump as a new dependency and a failed diff as "none"; decide whether classification should use SPEC-114 FR-11's dependency count instead (source: SPEC-114, #133)
 - 2026-11-16 - once ten specs have passed through SPEC-114 FR-3 (seam-contract check), measure how many answered `contracts: none` (source: SPEC-114, #133)
 - 2026-11-12 - move the byte-order-mark fix into the shared spec-hash code once the Windows BOM spec-gate fix lands; measured: `canonical.py --hash` and `specHash` agree on a BOM-prefixed spec, so nothing is wrong today (source: PR #3437, BOM fix)
@@ -38,3 +39,4 @@ Newest first.
 - 2026-11-16: SPEC-353 cross-boundary payload/schema contract tests (named in #52, out of scope for v1) - needs a definition of "cross-boundary payload" first (source: SPEC-353)
 - 2026-11-16: SPEC-353 DQ-3 - widen FR-3 public-API scope from packages/shared to packages/minspec/src if the shared-only scope misses real gaps (source: SPEC-353)
 - 2026-11-19 - Rule 28 (epic-id uniqueness, #396) checks one tree only; unlike Rule 17 (DR) and Rule 18 (spec) it has no cross-PR witness, so two concurrent PRs adding the same EPIC-NNN pass their own checks and collide on the base. Add a filename-keyed open-PR epic claim check (source: PR #3843 architect review)
+- 2026-11-24: SPEC-353 FR-10 - extend the stub/hollow rule to FR-N and public-export rows (FR-10 covers invariant rows only); do only after FR-10 has run on invariant rows without false-hollow trouble from `scanTestSource()` (source: SPEC-353, #4019)
