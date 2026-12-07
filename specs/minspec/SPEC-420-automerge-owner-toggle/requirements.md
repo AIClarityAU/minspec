@@ -191,24 +191,28 @@ re-approval of SPEC-030's 228 lines for a change to one surface.
   still points at SPEC-030 until DR-061 is next revised, so a reader there lands one hop away.
   (b) Fold it into SPEC-030 now; cost: voids SPEC-030's approval and re-opens it for
   re-approval while it is implementing.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-2 Does the switch also write the repo's `allow_auto_merge`?** (a) **(rec)** Yes, in the
   same click, after FR-5's check (FR-6 order); cost: it is a GitHub write with the owner's
   credential, and it turns on the GitHub "Enable auto-merge" button for every collaborator on
   that repo, not only for the dispatcher. (b) No, write only `config.json` and show the
   `allow_auto_merge` step as advisory; cost: one switch becomes two steps, and a "on" switch
   with the repo setting still off arms nothing (a quiet no-op the row must explain).
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-3 Which required check qualifies in FR-5?** (a) **(rec)** A required status check named
   `ready-to-merge` on the default branch (what DR-061 relies on, and what SPEC-033 propagates);
   cost: a repo that gates merges on the ai-review result under a different check name is
   refused until it renames or a later revision makes the name configurable. (b) Any required
   status check at all; cost: a repo whose only required check is, say, `lint` would auto-merge
   unreviewed code, which defeats DR-061 §2.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-4 What does turning off do remotely?** (a) **(rec)** Write `false` locally only, leave
   `allow_auto_merge` unchanged, and tell the owner that PRs already armed stay armed and how to
   disarm them; cost: already-armed PRs can still merge after the owner turns it off. (b) Also
   set `allow_auto_merge` to false (a network write on click), which I believe disarms pending
   auto-merges (unverified, not checked against GitHub's docs here); cost: a second network
   write, and it also removes the button for collaborators who used it before MinSpec.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-5 How is "an arming caller exists" detected offline (FR-9)?** (a) **(rec)** The
   presence of the dispatcher entry point MinSpec itself ships (whatever SPEC-033 FR-6
   scaffolds), so the row is *Planned* in every adopter repo until FR-6 lands and live in this
@@ -216,6 +220,7 @@ re-approval of SPEC-030's 228 lines for a change to one surface.
   though the switch would matter to them. (b) Always live, with the consequence text alone;
   cost: in every adopter repo today it is a switch that does nothing, which SPEC-042 INV-5
   forbids.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Test Plan
 

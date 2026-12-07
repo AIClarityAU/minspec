@@ -1830,25 +1830,66 @@ post_advisory_review() {
 # already dead inside its headroom (#2114), so on an OBSERVED failure (empty result after
 # the create) force ONE re-mint via gh_bot_reauth_read and retry — the same shape as the
 # lease read (#3735). Non-zero from reauth means no different credential: do not retry.
+#
+# A GraphQL rate limit is per INSTALLATION, so a re-mint cannot help and an immediate retry
+# hits the same wall (#4102: six finished branches stranded at concurrency 8 while the log
+# blamed the token). gh's stderr is therefore CAPTURED and echoed to the dispatch log, and a
+# rate-limit refusal backs off and retries (no re-mint) up to PR_RATE_LIMIT_RETRIES times,
+# PR_RATE_LIMIT_WAIT seconds apart, before the empty result fails the dispatch.
+_epr_redact() {  # one line, capped, token-shaped text masked (same filter as the merge path, #3748)
+  printf '%s' "$1" | tr '\r\n\t' '   ' \
+    | sed -E -e 's/(gh[pousr]_|github_pat_)[A-Za-z0-9_]+/<redacted>/g' \
+             -e 's/(x-access-token|Bearer|[Tt]oken)([:= ]+)[^ @]+/\1\2<redacted>/g' \
+             -e 's/  +/ /g; s/^ //; s/ $//' \
+    | cut -c1-400
+}
+_ensure_pr_query() {  # sets _EPR_N (number or "") and _EPR_ERR (redacted gh stderr text)
+  local out errf err
+  errf=$(mktemp)
+  # stdout and stderr stay separate so a non-fatal gh notice cannot corrupt the number
+  out=$(gh pr list --repo "$REPO" --head "$BRANCH" --json number --jq '.[0].number' 2>"$errf" || true)  # swallow-ok: a non-number result is kept in _EPR_ERR and logged by the caller
+  err=$(cat "$errf" 2>/dev/null || true)  # swallow-ok: an unreadable stderr file only loses diagnostics; the empty result still fails the dispatch
+  rm -f "$errf"
+  if [[ "$out" =~ ^[0-9]+$ ]]; then _EPR_N="$out"; _EPR_ERR=""; else _EPR_N=""; _EPR_ERR=$(_epr_redact "${err:-$out}"); fi
+}
+_ensure_pr_attempt() {  # find, else create + re-query; success is the re-query, never create's exit
+  local cerr=""
+  _ensure_pr_query
+  if [[ -z "$_EPR_N" ]]; then
+    local qerr="$_EPR_ERR"
+    cerr=$(gh pr create --repo "$REPO" --base main --head "$BRANCH" \
+      --title "$ISSUE_TITLE" --body "$BODY" 2>&1 >/dev/null || true)  # swallow-ok: success is judged by the re-query below, never by this exit status
+    cerr=$(_epr_redact "$cerr")
+    _ensure_pr_query
+    if [[ -z "$_EPR_N" ]]; then _EPR_ERR="${qerr}${qerr:+ | }${cerr}${cerr:+ | }${_EPR_ERR}"; fi
+  fi
+}
 ensure_branch_pr() {
   ENSURED_PR_NUM=""
-  local n
-  n=$(gh pr list --repo "$REPO" --head "$BRANCH" --json number --jq '.[0].number' 2>/dev/null || true)  # swallow-ok: empty falls through to the create + re-query + re-auth retry below
-  if [[ -z "$n" ]]; then
-    gh pr create --repo "$REPO" --base main --head "$BRANCH" \
-      --title "$ISSUE_TITLE" --body "$BODY" 2>/dev/null || true  # swallow-ok: success is judged by the re-query below, never by this exit status
-    n=$(gh pr list --repo "$REPO" --head "$BRANCH" --json number --jq '.[0].number' 2>/dev/null || true)  # swallow-ok: this IS the re-query; empty triggers the re-auth retry below
-  fi
-  if [[ -z "$n" ]] && gh_bot_reauth_read; then
-    echo "ensure_branch_pr: no PR for $BRANCH — retrying once after a forced token re-mint (#4062)." >&2
-    n=$(gh pr list --repo "$REPO" --head "$BRANCH" --json number --jq '.[0].number' 2>/dev/null || true)  # swallow-ok: empty is reported by the caller as a failed dispatch
-    if [[ -z "$n" ]]; then
-      gh pr create --repo "$REPO" --base main --head "$BRANCH" \
-        --title "$ISSUE_TITLE" --body "$BODY" 2>/dev/null || true  # swallow-ok: success is judged by the re-query below
-      n=$(gh pr list --repo "$REPO" --head "$BRANCH" --json number --jq '.[0].number' 2>/dev/null || true)  # swallow-ok: empty is reported by the caller as a failed dispatch
+  local _EPR_N="" _EPR_ERR="" rl_tries=0 reauthed=0
+  local rl_max="${PR_RATE_LIMIT_RETRIES:-5}" rl_wait="${PR_RATE_LIMIT_WAIT:-60}"
+  while :; do
+    _ensure_pr_attempt
+    if [[ -n "$_EPR_N" ]]; then break; fi
+    if [[ -n "$_EPR_ERR" ]]; then echo "ensure_branch_pr: no PR for $BRANCH — gh said: $_EPR_ERR" >&2; fi
+    if [[ "$_EPR_ERR" =~ [Rr]ate[[:space:]]+[Ll]imit ]]; then
+      if (( rl_tries >= rl_max )); then
+        echo "ensure_branch_pr: GraphQL rate limit persisted through $rl_max back-offs (#4102)." >&2
+        break
+      fi
+      rl_tries=$((rl_tries + 1))
+      echo "ensure_branch_pr: rate limited (per installation; a re-mint cannot help) — waiting ${rl_wait}s, retry $rl_tries/$rl_max (#4102)." >&2
+      sleep "$rl_wait"
+      continue
     fi
-  fi
-  ENSURED_PR_NUM="$n"
+    if (( reauthed == 0 )) && gh_bot_reauth_read; then
+      reauthed=1
+      echo "ensure_branch_pr: no PR for $BRANCH — retrying once after a forced token re-mint (#4062)." >&2
+      continue
+    fi
+    break
+  done
+  ENSURED_PR_NUM="$_EPR_N"
 }
 # <<< ensure-branch-pr
 
@@ -2157,6 +2198,46 @@ crash_log_excerpt() {
   return "$rc"
 }
 
+# #4169 — the hold-label write must not be a best-effort `|| true`. The label
+# (`agent-quarantined` / `needs-human-review`) is what keeps the drain from picking a
+# held issue again, so a failed write used to leave it `agent-ready` with no trace
+# (#1485). Two independent witnesses now (constitution invariant 2):
+#   1. a local `minspec-held` marker in the held worktree's git directory, written FIRST
+#      so it exists even when the network write below never succeeds; dispatch-ready-check.sh
+#      refuses an issue whose worktree carries it;
+#   2. the label itself, retried, and a LOUD stderr line (never silent) when every try fails.
+# Returns 1 when the label could not be written; the marker is already in place by then.
+mark_worktree_held() {
+  local reason="$1" gd
+  # The git directory is the PIN's (agent_worktree_pin, taken before the agent ran) — never
+  # git run inside the agent's worktree, whose `.git` file and config the agent could have
+  # rewritten (agent-launch-sites.test.ts).
+  gd="${AGENT_WORKTREE_GIT_DIR:-}"
+  if [[ -z "$gd" ]]; then
+    echo "WARNING: cannot write the minspec-held marker for #$ISSUE — no git dir at $WORKTREE (#4169)" >&2
+    return 1
+  fi
+  printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$reason" > "$gd/minspec-held" || {
+    echo "WARNING: failed writing $gd/minspec-held for #$ISSUE (#4169)" >&2
+    return 1
+  }
+}
+
+# hold_issue_labels <reason> <add-labels-csv> — marker first, then the retried label write.
+hold_issue_labels() {
+  local reason="$1" add="$2" attempt max="${HOLD_LABEL_ATTEMPTS:-3}"
+  mark_worktree_held "$reason" || true  # swallow-ok: mark_worktree_held already printed its own WARNING; the label write below is the other independent witness
+  for ((attempt = 1; attempt <= max; attempt++)); do
+    if gh issue edit "$ISSUE" --repo "$REPO" --remove-label "agent-running" --add-label "$add"; then
+      return 0
+    fi
+    echo "WARNING: hold-label write failed for #$ISSUE (attempt $attempt/$max): $add" >&2
+    [[ "$attempt" -lt "$max" ]] && sleep "${HOLD_LABEL_RETRY_SLEEP:-2}"
+  done
+  echo "ERROR: could NOT apply hold labels '$add' to #$ISSUE after $max attempts — the issue may stay agent-ready; the worktree minspec-held marker is the only witness left (#4169)" >&2
+  return 1
+}
+
 # Quarantine path (#358): the guard tripped, so we publish NOTHING. Label the issue
 # for a human, comment briefly, and leave the worktree intact for inspection.
 quarantine_publish() {
@@ -2170,9 +2251,7 @@ quarantine_publish() {
     --description "Agent output blocked by the pre-publish egress guard — human review required" 2>/dev/null || true
   gh label create "needs-human-review" --repo "$REPO" --color fbca04 \
     --description "Automated gate failed closed — a human must resolve" 2>/dev/null || true
-  gh issue edit "$ISSUE" --repo "$REPO" \
-    --remove-label "agent-running" \
-    --add-label "agent-quarantined,needs-human-review" 2>/dev/null || true
+  hold_issue_labels "egress guard quarantine" "agent-quarantined,needs-human-review" || true  # swallow-ok: hold_issue_labels retried and printed ERROR itself, and wrote the minspec-held marker
   gh issue comment "$ISSUE" --repo "$REPO" \
     --body "$(printf 'egress guard blocked publish — see worktree `%s`\n\nThe pre-publish egress guard (`scripts/egress-scan.sh`) matched a secret/exfil marker in the agent output about to be published (committed diff / `.agent-summary.md` / `.review-signals.json`). Nothing was pushed and no PR was opened; the worktree is left intact for a human to inspect before any publish. (#358)' "$WORKTREE")" 2>/dev/null || true
   echo "Agent output QUARANTINED for #$ISSUE (role: $ROLE). Worktree left at: $WORKTREE"
@@ -2206,9 +2285,7 @@ hold_specify_scope() {
   printf '%s\n' "$strays" >&2
   gh label create "needs-human-review" --repo "$REPO" --color fbca04 \
     --description "Automated gate failed closed — a human must resolve" 2>/dev/null || true
-  gh issue edit "$ISSUE" --repo "$REPO" \
-    --remove-label "agent-running" \
-    --add-label "needs-human-review" 2>/dev/null || true
+  hold_issue_labels "specify-only scope hold" "needs-human-review" || true  # swallow-ok: hold_issue_labels retried and printed ERROR itself, and wrote the minspec-held marker
   gh issue comment "$ISSUE" --repo "$REPO" \
     --body "$(printf '## ⏸ Specify-only dispatch held — the diff left the spec corpus\n\nThis issue was dispatched for the **Specify phase only** (tier T3/T4, DR-076 / #1169): the agent may write the spec and must stop, because the single human review this design funds is the reading of that spec, not of the raw issue.\n\nThe committed diff was not publishable, so **nothing was pushed and no PR was opened**:\n\n```\n%s\n```\n\nA specify-only dispatch may touch `specs/**` and `docs/decisions/**` and nothing else. The worktree is left intact at `%s` for inspection.\n\nRe-triage (`scripts/triage-inbox.sh %s`) to try again, or approve the issue for a full build if that is what you actually want (`scripts/approve-issue.sh %s`) — that lifts the `hold:specify` and dispatches an implementing agent.' \
       "$strays" "$WORKTREE" "$ISSUE" "$ISSUE")" 2>/dev/null || true
@@ -2239,9 +2316,7 @@ hold_workflow_push() {
   printf '%s\n' "$wf" | sed 's/^/      /' >&2
   gh label create "needs-human-review" --repo "$REPO" --color fbca04 \
     --description "Automated gate failed closed — a human must resolve" 2>/dev/null || true
-  gh issue edit "$ISSUE" --repo "$REPO" \
-    --remove-label "agent-running" \
-    --add-label "needs-human-review" 2>/dev/null || true
+  hold_issue_labels "workflow-push hold" "needs-human-review" || true  # swallow-ok: hold_issue_labels retried and printed ERROR itself, and wrote the minspec-held marker
   gh issue comment "$ISSUE" --repo "$REPO" \
     --body "$(printf '## ⏸ Publish held — the diff touches CI workflow files\n\nThe build finished but **nothing was pushed**: the capability probe could not confirm the GitHub App holds `workflows: write` (#1120), so the forge may reject the push.\n\n```\n%s\n```\n\nThe worktree is left at `%s` (branch `%s`) — land it with a human credential carrying the `workflow` scope, or grant the permission (#1120).' \
       "$wf" "$WORKTREE" "$BRANCH")" 2>/dev/null || true
