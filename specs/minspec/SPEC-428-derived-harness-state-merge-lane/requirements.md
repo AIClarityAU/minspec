@@ -126,12 +126,14 @@ either they leave version control, or they get a narrow, CI-gated auto-merge lan
     PR forever.
   - (c) A dedicated `harness-lane` label and workflow (the issue's option B). Cost: a new
     workflow surface to keep correct against invariant 2, for two files.
+  **Recorded selection:** (a), stop tracking the two files - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-2 Is the premise right for scrooge and sealbox?** Before Plan, check those repos'
   MinSpec version first (leading hypothesis: pre-#1146, needs a refresh), then confirm whether
   they track the files because of a pre-#221 scaffold, or because something current still
   `git add`s them. If the latter, that producer is the root cause and DQ-1 changes.
   Recommended: **(rec)** check first (cost: one read-only look per repo); the alternative is
   building on an unverified premise.
+  **Recorded selection:** check first: one read-only look at the scrooge and sealbox repos before Plan - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Test Plan (sketch)
 
