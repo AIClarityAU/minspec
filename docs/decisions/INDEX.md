@@ -986,4 +986,12 @@ The founder answered this as runner queue item clarsel on 2026-11-17 (words in t
 <!-- dr-summary:DR-124 auto=b3c6f8a249ed -->
 SPEC-022 FR-1 (specs/minspec/SPEC-022-approval-foundation/requirements.md:77) says approval ground truth is **committed** to the repo. Before #576 the approval record was only git-*tracked*: written to disk and left in the working tree. Nothing committed it. So an approval could sit uncommitted indefinitely, be lost to a checkout or a reset, or be swept into an unrelated commit by another session. "Committed ground truth" was a claim the code did not keep.
 <!-- /dr-summary:DR-124 -->
+
+## [DR-129 — A stale spec approval warns, instead of failing, when a live delegation covers the spec and the change leaves the approval record untouched](DR-129.md)
+
+*Status: proposed · Date: 2026-12-07*
+
+<!-- dr-summary:DR-129 auto=9681370f8b5a -->
+Three gates, each reasonable alone, left no sanctioned way to edit an approved spec (#3831): 1. The local pre-commit race gate refused a commit that voided a committed approval. 2. A pull request may not change a spec's content and carry the approval of that content (DR-081 section 5, enforced by scripts/approval-integrity.ts). 3. The bot may approve only content that has already merged (scripts/lib/delegated-approval.ts, pr-not-merged).
+<!-- /dr-summary:DR-129 -->
 <!-- minspec:dr-index:end -->
