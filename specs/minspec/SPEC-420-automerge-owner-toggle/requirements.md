@@ -1,7 +1,7 @@
 ---
 id: SPEC-420
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-007  # Agent Execute - same epic as SPEC-030, whose DR-061 follow-up this carries
@@ -13,9 +13,9 @@ implements_reason: >-
   (a minspec.autoMerge.native setting) and the SPEC-042 Getting Started webview, none of which
   exists for this key today.
 phases:
-  specify: in-progress
-  clarify: pending
-  plan: pending
+  specify: done
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---
