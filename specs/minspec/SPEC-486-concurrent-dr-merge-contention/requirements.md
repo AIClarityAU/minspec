@@ -1,7 +1,7 @@
 ---
 id: SPEC-486
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-002  # Signpost Integrity - a duplicate DR id or a hand-merged INDEX is a register that lies about its own decisions
@@ -11,6 +11,12 @@ relates_to: [DR-003, DR-023, DR-061, DR-066, "#754", "#1226", "#1327", "#3164", 
 # INDEX half changes shape completely between options). Declared now only for the
 # files that every answer needs.
 implements: [scripts/next-dr-id.ts, scripts/regen-dr-index.ts, scripts/renumber-dr.ts]
+phases:
+  specify: done
+  clarify: done
+  plan: in-progress
+  tasks: pending
+  implement: pending
 ---
 
 # SPEC-486: Two decisions in flight at once must not collide on their number or on the INDEX
