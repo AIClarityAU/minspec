@@ -234,6 +234,8 @@ pass), never pass by ignoring the new fields - the existing feature-detection pa
   option). Cost: legitimate duplicate/stacked PRs on one head can never go green without a
   human merge, and the gate gains another API read (open-PR list) that can itself fail.
 
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **D2 - Does a base change also re-run the review?**
 - (a) **(rec)** Yes: ai-review.yml also runs on `edited` with `changes.base`, so a retargeted
   PR gets a fresh review without a close/reopen. Cost: one extra review (Claude tokens) per
@@ -242,12 +244,16 @@ pass), never pass by ignoring the new fields - the existing feature-detection pa
 - (b) No: the gate goes red on a retarget (FR5) and the author pushes or closes/reopens to get
   a review. Cost: a human step on every retarget, which is uncommon but real for stacked PRs.
 
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **D3 - App-arm witnesses written before this change (no recorded base).**
 - (a) **(rec)** Treat as not verified (fail closed). Cost: every open App-arm PR goes red at
   its next gate run after merge and needs a re-review (push or close/reopen) - a one-time
   token spend over the open-PR queue.
 - (b) Accept a base-less witness for a fixed grace window. Cost: the R-BASE route stays open
   for that window, and the grace logic is itself machinery that must later be removed.
+
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 **D4 - The token-made retarget residual.**
 - (a) **(rec)** Record it (as above) and track it as a follow-up issue; do not build more now.
@@ -256,6 +262,8 @@ pass), never pass by ignoring the new fields - the existing feature-detection pa
 - (b) Add a scheduled sweep that re-evaluates `ready-to-merge` for open PRs whose status is
   green. Cost: Actions minutes on every interval for every open PR, and a new scheduled
   writer of the required status that must share the per-PR concurrency group.
+
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Rejected alternatives (DR-086 section 4)
 

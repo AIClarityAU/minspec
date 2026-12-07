@@ -1,7 +1,7 @@
 ---
 id: SPEC-475
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-006  # Trust, Consent & Supply Chain - same epic as DR-079, the verdict-channel decision this closes out
@@ -15,9 +15,9 @@ implements_reason: >-
   docs/decisions/DR-079.md. No .github/workflows/ edit is expected. If Plan finds one, it is
   founder-push only (DR-097).
 phases:
-  specify: in-progress
-  clarify: pending
-  plan: pending
+  specify: done
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---
