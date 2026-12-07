@@ -1,7 +1,7 @@
 ---
 id: SPEC-436
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-002  # Signpost Integrity - a cross-project ref must say which project it means, and an unknown code must be visible, not silently dropped
@@ -15,9 +15,9 @@ implements_reason: >-
   after #679 lands), packages/minspec/src/lib/diagnostics.ts or a sibling module (the
   advisory diagnostic), and a new extension-side table loader and toast.
 phases:
-  specify: in-progress
-  clarify: pending
-  plan: pending
+  specify: done
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---
