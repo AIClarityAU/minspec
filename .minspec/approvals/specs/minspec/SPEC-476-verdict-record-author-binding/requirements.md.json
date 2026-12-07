@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-476-verdict-record-author-binding/requirements.md",
+  "specHash": "9655df33bea3384882cb73cb28949deaa1bc9f80b9346a471b0392c4f9ee5ca6",
+  "approvedAt": "2026-12-07T08:36:52.668Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-476-1204",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4298#issuecomment-7475434170"
+}

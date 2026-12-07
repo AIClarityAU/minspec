@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-428-derived-harness-state-merge-lane/requirements.md",
+  "specHash": "03a04d80ed1d9565524cde861acdebf4251107bd139b65117e8dc4f587e71cd0",
+  "approvedAt": "2026-12-07T08:37:15.817Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-428-1204b",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4308#issuecomment-7475628418"
+}

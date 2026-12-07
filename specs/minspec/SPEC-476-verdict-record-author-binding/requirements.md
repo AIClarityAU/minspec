@@ -1,7 +1,7 @@
 ---
 id: SPEC-476
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-007  # Agent Execute - the dev-time autonomous build/merge pipeline (the dispatch gate's trust boundary)
@@ -15,9 +15,9 @@ implements_reason: >-
   (the account list), scripts/approve-on-label.sh (label-path record), scripts/approve-issue.sh, scripts/dispatch-issue.sh,
   scripts/backfill-hold-labels.sh, scripts/retriage-unrecorded.sh, and their tests.
 phases:
-  specify: in-progress
-  clarify: pending
-  plan: pending
+  specify: done
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---

@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-448-capability-index-skill/requirements.md",
+  "specHash": "513a728fdc48cef0ab94c1309bb87e9b3deb5de955119ddbe034554fada8fc71",
+  "approvedAt": "2026-12-07T06:32:02.797Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-448-1204b",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4310#issuecomment-7472732453"
+}

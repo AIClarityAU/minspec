@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-499-repo-wide-action-sha-pin-gate/requirements.md",
+  "specHash": "3b0a53f770d4779b8e3cffa6012e2601e7baad3288221f61816b263d99490ae6",
+  "approvedAt": "2026-12-07T07:31:07.866Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-499-1204b",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4318#issuecomment-7474291034"
+}
