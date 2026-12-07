@@ -1,7 +1,7 @@
 ---
 id: SPEC-312
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-003  # SDD Core Methodology - same epic as DR-112 (the bot-merge record whose Cost section this audit watches)
@@ -14,9 +14,9 @@ implements_reason: >-
   one new workflow under `.github/workflows/`, one audit script plus a pure judge under
   `scripts/` and `scripts/lib/`, and tests. None of it is claimed yet.
 phases:
-  specify: in-progress
-  clarify: pending
-  plan: pending
+  specify: done
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---

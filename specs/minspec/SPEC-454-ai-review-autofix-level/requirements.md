@@ -1,7 +1,7 @@
 ---
 id: SPEC-454
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-003  # SDD Core Methodology - review loop is part of the dev-time pipeline
@@ -11,9 +11,9 @@ implements_reason: >-
   Specify phase only. Files are decided at Plan; likely candidates are scripts/review-decide.sh,
   scripts/review-branch.sh, scripts/dispatch-issue.sh, a config reader, and the aiReview config schema.
 phases:
-  specify: in-progress
-  clarify: pending
-  plan: pending
+  specify: done
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---

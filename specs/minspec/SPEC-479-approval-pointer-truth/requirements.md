@@ -82,6 +82,7 @@ spec's approval and each needs a re-approve. Riskiest assumption: the founder ac
   can click it; cost: it names a path, so it rots again if sidecars move (the gate then catches it).
   (b) Path-agnostic wording ("this spec's approval record, see the approvals dir"): never rots; cost: the
   signpost is vaguer and the gate has little to compare.
+  **Recorded selection:** (a), exact `hashLockReminder` output per file - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **D-2 — How to pay the re-approval cost.** Editing the comment stales 10 approved specs.
   (a) **(rec)** Fix all 11 files in one PR and re-approve in a batch; cost: ten sign-offs for a comment
   change, and the founder must read them. (b) Teach `canonicalizeSpec` to strip the lock-notice comment
@@ -89,8 +90,10 @@ spec's approval and each needs a re-approve. Riskiest assumption: the founder ac
   EVERY approval once (worse now) and weakens "any edit voids" — a DR-worthy, one-way decision.
   (c) Leave the old copies and rely on the gate warning only; cost: the false signpost that caused #971
   stays in 11 files.
+  **Recorded selection:** (a), fix all 11 files in one PR and re-approve in a batch - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **D-3 — Gate severity timing.** Warning now, error after cleanup **(rec)**, cost: a warning can be
   ignored for a while; vs error immediately, cost: red on every PR until D-2 is paid.
+  **Recorded selection:** warning now, error after cleanup - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Follow-ups (tracked)
 

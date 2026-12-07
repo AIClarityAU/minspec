@@ -1,7 +1,7 @@
 ---
 id: SPEC-484
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-002  # Signpost Integrity — dispatching an issue that already has a fix wastes an agent run and leaves a conflicting duplicate PR
@@ -12,9 +12,9 @@ implements_reason: >-
   Specify phase only. The parts already on main were built under #3161, #3241 and #3452, not
   under this spec; the residual requirements below are not built.
 phases:
-  specify: in-progress
-  clarify: pending
-  plan: pending
+  specify: done
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---

@@ -1,7 +1,7 @@
 ---
 id: SPEC-197
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-003  # SDD Core Methodology - code-change safety; finishes the layer contract SPEC-040 started
@@ -27,8 +27,8 @@ implements:
 # the most-edited files in the package for every concurrent session. Plan lists them.
 phases:
   specify: done
-  clarify: pending
-  plan: pending
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---

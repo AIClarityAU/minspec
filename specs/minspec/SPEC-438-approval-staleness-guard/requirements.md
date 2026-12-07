@@ -1,7 +1,7 @@
 ---
 id: SPEC-438
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-009  # Team Readiness - concurrent multi-session coordination; DR-051 section 4c names this guard as the extension half of shared-checkout staleness
@@ -14,9 +14,9 @@ implements_reason: >-
   commands/epic.ts (acceptEpicCommand) and commands/validate.ts, and one check in
   lib/approval-recover.ts.
 phases:
-  specify: in-progress
-  clarify: pending
-  plan: pending
+  specify: done
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---

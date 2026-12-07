@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-437-ai-review-readable-verdict-render/requirements.md",
+  "specHash": "df9b583a216c5c0660ae02b39556dc860e968ece69b6d5fb050998d6f8b88662",
+  "approvedAt": "2026-12-03T23:06:45.853Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-437-1203",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4244#issuecomment-7394086705"
+}
