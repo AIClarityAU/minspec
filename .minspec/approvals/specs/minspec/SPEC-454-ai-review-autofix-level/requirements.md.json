@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-454-ai-review-autofix-level/requirements.md",
+  "specHash": "ece2d1d0be0333f404251b423b49e6a6fa40b37221875629a0a70e63fef50862",
+  "approvedAt": "2026-12-06T20:27:11.168Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-454-1204",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4297#issuecomment-7463640898"
+}

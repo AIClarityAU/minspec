@@ -1,7 +1,7 @@
 ---
 id: SPEC-345
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-002  # Signpost Integrity - one added term in the never-wrong signpost's ordering
@@ -17,8 +17,8 @@ implements: [packages/minspec/src/lib/skeleton-marker.ts, packages/minspec/tests
 affects: [packages/shared/src/next-task.ts, packages/minspec/src/lib/artifact-graph.ts, scripts/validate-frontmatter.ts]
 phases:
   specify: done
-  clarify: pending
-  plan: pending
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---
@@ -415,6 +415,8 @@ This is the decision DR-101 records. Accepting DR-101 answers it.
   every cluster already written for loose kinship would become a skeleton the author never
   declared, which is the engine inferring weight, and DR-019 section 3 forbids that. Not
   recommended under any reading.
+
+**Recorded selection:** Option A - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ### DQ-2 - Where does the term sit among the existing ones?
 

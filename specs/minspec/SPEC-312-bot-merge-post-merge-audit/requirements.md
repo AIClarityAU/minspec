@@ -1,7 +1,7 @@
 ---
 id: SPEC-312
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-003  # SDD Core Methodology - same epic as DR-112 (the bot-merge record whose Cost section this audit watches)
@@ -14,9 +14,9 @@ implements_reason: >-
   one new workflow under `.github/workflows/`, one audit script plus a pure judge under
   `scripts/` and `scripts/lib/`, and tests. None of it is claimed yet.
 phases:
-  specify: in-progress
-  clarify: pending
-  plan: pending
+  specify: done
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---
@@ -222,6 +222,7 @@ a bad merge. It makes one impossible to miss.
   - (b) Run the audit from the runner's tick instead, outside this repository. Cost: it is
     then convention again, the very thing this spec turns into a machine-watched property, and
     it stops when the runner stops.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 - **D2 Sweep cadence and lookback.**
   - **(a) (rec)** Daily, with an 8-day lookback, so one missed day or a week-long Actions
@@ -229,6 +230,7 @@ a bad merge. It makes one impossible to miss.
     latency when the push trigger failed; a few dozen API calls a day.
   - (b) Hourly, 48-hour lookback. Cost: about 24 times the calls, for latency that matters only
     when trigger (a) already failed.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 - **D3 Required-check drift in the sweep.** The ruleset read at audit time may differ from the
   one in force at merge time.
@@ -237,10 +239,12 @@ a bad merge. It makes one impossible to miss.
     false issue per such merge, closable, and never re-filed.
   - (b) Judge only against checks present on the head. Cost: a required check that never ran
     is invisible, which defeats FR-4.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 - **D4 Adopters.** **(a) (rec)** This repository only; not a MinSpec template. Cost: an adopter
   who adds a bypass actor gets no audit until a later spec ships one. (b) Scaffold it. Cost:
   ships a GitHub-specific bot-merge assumption to repositories that did not adopt DR-112.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 - **D5 Ruleset bypass log as an extra witness.** GitHub's rule-suites log records
   evaluations whose result was a bypass. Reading it would let the audit flag any bypassed merge
@@ -250,6 +254,7 @@ a bad merge. It makes one impossible to miss.
     needs a repository administration permission the App was deliberately not given.
   - (b) Include it. Cost: a permission grant to the App, which widens what a minted token can
     do, the opposite of this spec's purpose.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 - **D6 The record's section 2 kept classes.** A bot merge that touched a kept path is as
   much a breach as a red check, but is not what #3039 asks for.
@@ -258,6 +263,7 @@ a bad merge. It makes one impossible to miss.
     path is caught only by the helper's own refusal, not by a watcher.
   - (b) Add it here as an FR. Cost: widens a T3 spec past its issue (scope-expansion rule), and
     the kept-path list lives in `~/.claude`, outside this repository.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Rejected alternatives (DR-086 section 4)
 

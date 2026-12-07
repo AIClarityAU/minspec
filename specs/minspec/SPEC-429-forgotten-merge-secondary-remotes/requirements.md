@@ -11,7 +11,6 @@ relates_to: [SPEC-032, SPEC-028, SPEC-024, SPEC-012]  # discovery being extended
 # MinSpec — Forgotten-Merge Discovery: Secondary Remotes & Forks (Requirements)
 
 **Date:** 2026-10-16
-**Status:** Specifying (awaiting human read of the Clarify decisions below)
 **Issue:** [#550](https://github.com/AIClarityAU/minspec/issues/550) — parked from SPEC-028 Clarify OQ-2 (2026-07-06).
 **Extends:** [SPEC-032](../SPEC-032-forgotten-merge-discovery/requirements.md) FR-1 / FR-2 (discovery). SPEC-032 stays the owner of v1 (`origin`-only); this spec is purely additive and changes nothing for a repo with a single remote.
 **Design rests on:** no DR yet; none needed unless Decision D3 is answered "auto-fetch".
@@ -71,15 +70,23 @@ SPEC-032 FR-1/FR-2 enumerate local branches plus `origin/*` only; Non-Goals excl
 - (b) All configured remotes by default — zero setup, but fetches from every remote someone ever added (including stale personal forks, possibly credentialed), violating the spirit of invariants 1 and 3.
 - (c) Only remotes named `upstream` by convention — fewer surprises, but a naming heuristic that misses real setups.
 
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **D2 — May non-`origin` branches be bulk-merged?**
 - (a) **No — single-merge only** *(recommended)*; reflects that a fork's branch is another party's code with weaker provenance. Cost: slower for a maintainer merging many fork PRs.
 - (b) Yes under the same SPEC-028 gates — consistent, but extends outward-facing bulk action to less-trusted sources without a separate approval.
+
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 **D3 — Fetch trigger.** (The per-remote timeout is already required by FR-2; this decision only chooses the trigger.)
 - (a) **Fetch only the allowlisted remotes when the inbox is opened/refreshed** *(recommended)* — same trigger as v1. Cost: a slow remote slows refresh (mitigate with a per-remote timeout showing stale).
 - (b) Background periodic fetch — fresher, but network activity the user did not trigger; would need a DR and consent UX.
 
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **D4 — PR/CI signals for fork remotes.** Resolved against the remote's own repo URL via the forge (needs credentials/network) or left `unknown` offline? Recommendation: `unknown` unless the user already has forge access configured for SPEC-024 — Cost: fork branches rarely reach `ready`, acceptable given FR-6's fail-safe.
+
+**Recorded selection:** `unknown` unless the user already has forge access configured for SPEC-024 - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Traceability
 

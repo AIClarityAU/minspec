@@ -102,12 +102,15 @@ recovery itself (this spec removes their cause; it does not re-spec them).
    - (b) Exit with the deferral status and let the next scheduled cycle resume. Simple and
      leak-free; cost: relies on a next cycle existing, so one-shot triage sweeps stop
      midway until re-run.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 2. **Floor default.** (a) **(rec)** 1000, as the issue states; cost: one big unit already
    in flight may still overshoot. (b) Per-caller floors sized to the unit's worst-case cost;
    more precise, more config to keep aligned.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 3. **Should the CoS runner share the gate?** Out of this repo today. (a) **(rec)** Leave
    it, track outside; cost: its ~2,300 calls/hour keep eating the shared budget the gate
    protects. (b) Publish the function for it to source; couples `~/.claude` to this lib.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Open items for Plan (not decisions)
 

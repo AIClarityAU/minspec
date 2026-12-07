@@ -1,7 +1,7 @@
 ---
 id: SPEC-383
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-009  # Team Readiness - docs-lane push ergonomics; same epic as the recovery specs it amends
@@ -12,6 +12,12 @@ affects: [packages/minspec/src/lib/approval-recover.ts, packages/minspec/src/com
 implements: none
 implements_reason: >-
   Specify phase only. Which files this spec will own is decided at Plan (Decision D-1 is closed by a recorded selection: ship FR-1 to FR-7 now). Expected surface: `packages/minspec/src/lib/approval-recover.ts` and `packages/minspec/src/commands/commit-on-approve.ts`.
+phases:
+  specify: done
+  clarify: done
+  plan: in-progress
+  tasks: pending
+  implement: pending
 ---
 
 # SPEC-383: A failed protected-branch approval recovery cleans up after itself and fails visibly
