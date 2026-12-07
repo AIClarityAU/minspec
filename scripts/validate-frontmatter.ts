@@ -35,7 +35,9 @@ import {
   type SplitLayoutFile,
   validateStatusAnnotation,
   validateFrontmatterProse,
+  validateSpecSetStatusAgreement,
 } from '../packages/minspec/src/lib/spec-validator';
+import { readSpecSetStatusFiles } from '../packages/minspec/src/lib/spec-layout';
 import { parseSpec } from '../packages/minspec/src/lib/spec';
 import { readSpecTaskTally } from '../packages/minspec/src/lib/artifact-graph';
 import { getApprovalStatus } from '../packages/minspec/src/lib/approval';
@@ -355,6 +357,26 @@ if (epicRegistry.fileCount > 0 && epicRefs.size === 0) {
   });
 }
 
+// Rule 31 (non-fatal, #972, SPEC-212): one status per spec-set. For each
+// `SPEC-NNN-*/` directory holding a requirements.md, warn when design.md or tasks.md
+// carries a LITERAL `status:` line behind requirements.md's (or, under a terminal
+// requirements.md, a different one), and when any of the three files' status cannot be
+// read (constitution invariant 2: an unreadable witness is reported, never skipped).
+// This is the SAME pair of functions the extension's MinSpec: Validate Spec command
+// calls (readSpecSetStatusFiles + validateSpecSetStatusAgreement, SPEC-212 FR-5), so
+// the commit/CI path and the editor read one lens. WARNS only (SPEC-212 DQ-3): it never
+// fails the build, matching the extension's warning severity.
+{
+  const specFiles = listCorpus('Rule 31', specsDir, '.md', false);
+  const dirs = [...new Set(specFiles.map((f) => dirname(f)))].sort();
+  eachFile('Rule 31', dirs, false, (dir) => {
+    const result = validateSpecSetStatusAgreement(readSpecSetStatusFiles(dir));
+    for (const v of result.violations) {
+      warn(`spec-set-status ${relative(ROOT, dir)}: ${v.message}`);
+    }
+  });
+}
+
 // Rule 6 (non-fatal): local DR-NNN sequence health (issue #41). WARNS — never
 // fails the build — on a duplicate number or an under-padded id. Tier-0, offline.
 //
@@ -467,6 +489,10 @@ try {
 //
 // This rule reads one tree. The cross-PR witness is `lib/spec-id-claims.ts`, which CI runs
 // through scripts/check-dr-id-collision.ts in the `dr-id-collision` job (#1327).
+//
+// Corpus-wide, keyed on spec DIRECTORY (#849): a product-root spec
+// (`specs/minspec/requirements.md`, SPEC-001) is a claimant too, so a new SPEC-001-* directory
+// collides with it; shards of one spec are one claimant. Shard-vs-shard id agreement is Rule 7.
 try {
   const specsRoot = join(ROOT, 'specs');
   const specFiles = safeGlob(specsRoot, '.md')
