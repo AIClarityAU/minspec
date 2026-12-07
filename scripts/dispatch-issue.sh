@@ -1488,19 +1488,33 @@ case "$HOLDER_ACTION" in
   prune)
     # The folder is gone: drop that ONE registration. Never a repository-wide
     # `worktree prune`, which would also drop registrations this dispatch does not own.
-    echo "Worktree holder of $BRANCH: pruned - its folder $HOLDER_PATH no longer exists, so its registration is dropped (#3909)."
     launcher_git -C "$REPO_ROOT" worktree remove "$HOLDER_PATH" || {
       echo "ERROR: could not drop the registration of the missing worktree $HOLDER_PATH holding $BRANCH (#3909)." >&2
       exit 1
     }
+    echo "Worktree holder of $BRANCH: pruned - its folder $HOLDER_PATH no longer exists, so its registration was dropped (#3909)."
     HOLDER_ACTION="none"
     ;;
   reuse)
     # A dead dispatch's worktree: continue in it as it is (SPEC-384 D1 a). Its commits,
     # modified and untracked files all stay. Only the previous run's dispatcher files
     # move out of the tree, so they cannot be posted or gated on as this run's.
-    if ! HOLDER_ASIDE=$(issue_branch_set_aside_artifacts "$HOLDER_PATH" "${WORKTREE_BASE}/.set-aside"); then
-      echo "Standing down on #$ISSUE - deferred: $BRANCH is held by $HOLDER_PATH and its previous run's files could not be set aside, so it is not reused (#3909). Nothing was started."
+    # Everything that could refuse runs HERE, before the point of no return, so a refusal
+    # is still a true "refused before starting" (FR-4): the fetches, the pin, the
+    # fast-forward onto the branch's newer copy and the set-aside. After
+    # DISPATCH_CLAIMED=1 the reuse path repeats none of them.
+    git -C "$REPO_ROOT" fetch origin main -q
+    git -C "$REPO_ROOT" fetch origin "$BRANCH" -q 2>/dev/null || true
+    # A worktree an agent has had is moved only through the pinned git
+    # (lib/agent-worktree.sh), never by running git in it bare. issue_branch_holder_plan
+    # reused it only after reading its `.git` file as text and finding it names the git
+    # directory the repository itself recorded for it.
+    if ! agent_worktree_pin "$HOLDER_PATH"; then
+      echo "Standing down on #$ISSUE - deferred: $BRANCH is held by $HOLDER_PATH, which could not be pinned, so it is not reused (#3909). Nothing was started."
+      exit_declined
+    fi
+    if ! HOLDER_ASIDE=$(issue_branch_reuse_prepare "$REPO_ROOT" "$BRANCH" "$HOLDER_PATH" "${WORKTREE_BASE}/.set-aside"); then
+      echo "Standing down on #$ISSUE - deferred: $BRANCH is held by $HOLDER_PATH, which could not be brought up to date or have its previous run's files set aside (git's reason is above), so it is not reused (#3909). Nothing was started."
       exit_declined
     fi
     echo "Worktree holder of $BRANCH: recovered - reusing the dead dispatch's worktree $HOLDER_PATH in place (SPEC-384 D1, #3909)."
@@ -1554,7 +1568,9 @@ fi
 # merge). Fetch the remote ref and branch from there so every agent starts from
 # the true tip. Fetch is a parent-side credentialed op; the agent still gets no
 # network tools.
-git -C "$REPO_ROOT" fetch origin main -q
+if [[ "$HOLDER_ACTION" != "reuse" ]]; then
+  git -C "$REPO_ROOT" fetch origin main -q
+fi
 
 # Spec-gate (HITL) reliance — DR-031 D3:
 # We deliberately do NOT set MINSPEC_GATE_OFF and do NOT seed approvals into the
@@ -1564,16 +1580,16 @@ git -C "$REPO_ROOT" fetch origin main -q
 # unapproved/stale spec correctly BLOCKS the dispatched edit (surfaced, never
 # bypassed). The bypass kill-switch is human-only; the pipeline must never use it.
 # Fetch the issue branch too, so a branch only origin has is seen (#3452).
-git -C "$REPO_ROOT" fetch origin "$BRANCH" -q 2>/dev/null || true
-read -r BRANCH_MODE BRANCH_REF BRANCH_FF <<<"$(issue_branch_plan "$REPO_ROOT" "$BRANCH")"
+if [[ "$HOLDER_ACTION" != "reuse" ]]; then
+  git -C "$REPO_ROOT" fetch origin "$BRANCH" -q 2>/dev/null || true
+  read -r BRANCH_MODE BRANCH_REF BRANCH_FF <<<"$(issue_branch_plan "$REPO_ROOT" "$BRANCH")"
+else
+  # A reused worktree (#3909) was fetched, checked against the plan ("existing"), pinned
+  # and fast-forwarded before DISPATCH_CLAIMED=1; it already has the branch checked out.
+  BRANCH_MODE="existing" BRANCH_REF="-" BRANCH_FF="-"
+fi
 if [[ "$HOLDER_ACTION" == "reuse" ]]; then
-  # Already checked out there, so nothing is added. A worktree an agent has had is moved
-  # only through the pinned git (lib/agent-worktree.sh), never by running git in it bare.
-  if [[ "$BRANCH_MODE" != "existing" ]]; then
-    echo "ERROR: $BRANCH is checked out in a reused worktree but the branch plan is '$BRANCH_MODE' (#3909); branch left untouched." >&2
-    exit 1
-  fi
-  # Its fast-forward, if any, runs after the pin below.
+  : # Already checked out there, so nothing is added.
 elif [[ "$BRANCH_MODE" == "new" ]]; then
   launcher_git -C "$REPO_ROOT" worktree add -b "$BRANCH" "$WORKTREE" origin/main
 elif [[ "$BRANCH_MODE" == "existing" ]]; then
@@ -1596,14 +1612,10 @@ echo "Branch $BRANCH: $BRANCH_MODE (new = from origin/main, existing/track = ear
 # it: this is the one moment its `.git` file is known to be what git itself wrote. Every
 # later git operation on the worktree names that directory (lib/agent-worktree.sh). A
 # worktree that cannot be pinned is not one to start an agent in, so this stops the run.
-# A REUSED worktree (#3909) is the exception to "the one moment": an agent has had it. For
-# that one, issue_branch_holder_plan reused it only after reading its `.git` file as text
-# and finding it names the git directory the repository itself recorded for it.
-agent_worktree_pin "$WORKTREE"
-if [[ "$HOLDER_ACTION" == "reuse" && "$BRANCH_REF" != "-" ]]; then
-  # A reused worktree (#3909) catches up with its branch's newer copy, fast-forward only,
-  # through the pinned git: an agent has had this tree, so git is never run in it bare.
-  agent_worktree_git merge --ff-only -q "$BRANCH_REF"
+# A REUSED worktree (#3909) is the exception to "the one moment": an agent has had it, and
+# it was pinned before DISPATCH_CLAIMED=1, after issue_branch_holder_plan checked its `.git`.
+if [[ "$HOLDER_ACTION" != "reuse" ]]; then
+  agent_worktree_pin "$WORKTREE"
 fi
 
 # Label as running — a COSMETIC MIRROR of the claim only, applied AFTER a won claim AND after the worktree exists (#1652),

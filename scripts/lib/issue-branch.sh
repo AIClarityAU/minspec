@@ -91,8 +91,10 @@ issue_branch_plan() {
 # prints ONE tab-separated line saying what the dispatch does about a holder:
 #
 #   none                     nobody holds the branch: create the worktree as before
-#   prune  <path>            the holder's folder is gone: drop that one registration
-#                            (`git worktree remove <path>`, never a repository-wide prune)
+#   prune  <path>            the holder's folder is PROVEN gone (its nearest existing
+#                            parent is searchable, and git calls it prunable): drop that
+#                            one registration (`git worktree remove <path>`, never a
+#                            repository-wide prune)
 #   reuse  <path>            a dead dispatch's worktree: continue in it, as it is (D1 a)
 #   defer  <path>  <reason>  anything else: in flight, or not provably dead. Touch nothing.
 #
@@ -100,15 +102,20 @@ issue_branch_plan() {
 # other session holds a live claim on it, so a dispatch worktree under the base is dead
 # (D2, the lease is the one liveness witness). Anything else is "liveness unknown", and
 # unknown is never treated as dead (FR-5). Only a worktree under <worktree-base> named
-# issue-<issue>-<something> is eligible for prune or reuse; any other holder (a human's
-# checkout) is in flight (D3).
+# issue-<issue>-<something> is eligible for prune; reuse also needs a real folder (no
+# symlink) whose real parent is the base, a name ending in the derived session id
+# sid-<pid>-<starttime>, and no index.lock. Any other holder (a human's checkout) is in
+# flight (D3). A holder in the middle of a rebase or bisect of the branch, which git lists
+# as detached, is found from git's own state files and deferred.
 #
-# Read-only, and runs no git inside the holder: the holder's `.git` file is read as text,
-# because an agent had that tree and may have rewritten it. A git failure listing the
-# worktrees returns 1 and prints nothing on stdout (no silent gate).
+# Read-only, and runs no git inside the holder: the holder's `.git` file and git's state
+# files are read as text, because an agent had that tree and may have rewritten it. A git
+# failure listing the worktrees, or a state file that cannot be read, returns 1 and prints
+# nothing on stdout (no silent gate).
 issue_branch_holder_plan() {
   local repo="$1" br="$2" base="${3%/}" issue="$4" witness="$5"
-  local listing line wt="" head="" locked=0 holders=() flags=() i base_real
+  local listing line wt="" head="" locked=0 prunable=0 first_wt="" holders=() flags=() busy=()
+  local common admin state where i known base_real
   if ! listing=$(git -C "$repo" worktree list --porcelain 2>&1); then
     echo "issue-branch: could not list the worktrees of '${repo}': ${listing}" >&2
     return 1
@@ -116,22 +123,50 @@ issue_branch_holder_plan() {
   # Records are blank-line separated; the extra newline closes the last one.
   while IFS= read -r line; do
     case "$line" in
-      "worktree "*) wt="${line#worktree }"; head=""; locked=0 ;;
+      "worktree "*) wt="${line#worktree }"; [[ -n "$first_wt" ]] || first_wt="$wt"; head=""; locked=0; prunable=0 ;;
       "branch "*) head="${line#branch }" ;;
       locked|"locked "*) locked=1 ;;
+      prunable|"prunable "*) prunable=1 ;;
       "")
         if [[ -n "$wt" && "$head" == "refs/heads/${br}" ]]; then
-          holders+=("$wt"); flags+=("$locked")
+          holders+=("$wt"); flags+=("${locked}${prunable}"); busy+=("")
         fi
-        wt=""; head=""; locked=0 ;;
+        wt=""; head=""; locked=0; prunable=0 ;;
     esac
   done <<<"${listing}"$'\n'
+  # A rebase or a bisect detaches HEAD, so git lists that holder with no branch at all,
+  # yet still refuses a second checkout of the branch (SPEC-384 P4). Git's own record of
+  # the operation is in each worktree's git directory: the repository's own for the first
+  # checkout, worktrees/<id>/ for the others. Read as text; no git runs in any holder.
+  if ! common=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir 2>&1); then
+    echo "issue-branch: could not find the git directory of '${repo}': ${common}" >&2
+    return 1
+  fi
+  if [[ -e "${common}/worktrees" && ! ( -r "${common}/worktrees" && -x "${common}/worktrees" ) ]]; then
+    echo "issue-branch: could not read '${common}/worktrees', so a rebase or bisect holding ${br} cannot be ruled out." >&2
+    return 1
+  fi
+  for admin in "$common" "$common"/worktrees/*; do
+    [[ -d "$admin" ]] || continue
+    state="$(_issue_branch_operation_on "$admin" "$br")" || return 1
+    [[ -n "$state" ]] || continue
+    where="$first_wt"
+    if [[ "$admin" != "$common" ]]; then
+      where="$admin"
+      if [[ -r "${admin}/gitdir" ]]; then where="$(<"${admin}/gitdir")"; where="${where%/.git}"; fi
+    fi
+    known=0
+    for i in "${!holders[@]}"; do
+      if [[ "${holders[$i]}" == "$where" ]]; then busy[i]="$state"; known=1; fi
+    done
+    if (( ! known )); then holders+=("$where"); flags+=("00"); busy+=("$state"); fi
+  done
   if (( ${#holders[@]} == 0 )); then printf 'none\n'; return 0; fi
   if (( ${#holders[@]} > 1 )); then
     printf 'defer\t%s\t%s\n' "${holders[0]}" "git lists ${#holders[@]} worktrees holding ${br}"
     return 0
   fi
-  wt="${holders[0]}"; locked="${flags[0]}"
+  wt="${holders[0]}"; locked="${flags[0]:0:1}"; prunable="${flags[0]:1:1}"
   base_real="$(cd "$base" 2>/dev/null && pwd -P)" || base_real="$base"
   local name="${wt##*/}" parent="${wt%/*}"
   if [[ "$parent" != "$base" && "$parent" != "$base_real" ]] \
@@ -143,8 +178,39 @@ issue_branch_holder_plan() {
     printf 'defer\t%s\t%s\n' "$wt" "the holder is locked (git worktree lock)"
     return 0
   fi
-  if [[ ! -e "$wt" ]]; then
+  if [[ -n "${busy[0]}" ]]; then
+    printf 'defer\t%s\t%s\n' "$wt" "a ${busy[0]} of ${br} is in progress there, so it is left for whoever started it"
+    return 0
+  fi
+  # "Folder gone" must be PROVEN (SPEC-384 P5). A lookup under a folder that cannot be
+  # searched fails just as a missing folder does, and git then calls the holder prunable
+  # too. So absence counts only when the nearest folder that does exist above it is a
+  # searchable directory, and git agrees.
+  if [[ ! -e "$wt" && ! -L "$wt" ]]; then
+    local up="${wt%/*}"
+    while [[ -n "$up" && ! -e "$up" && ! -L "$up" ]]; do up="${up%/*}"; done
+    [[ -n "$up" ]] || up="/"
+    if [[ ! -d "$up" || ! -x "$up" ]]; then
+      printf 'defer\t%s\t%s\n' "$wt" "cannot tell whether its folder exists: '${up}' cannot be searched"
+      return 0
+    fi
+    if (( ! prunable )); then
+      printf 'defer\t%s\t%s\n' "$wt" "its folder is absent but git does not call it prunable"
+      return 0
+    fi
     printf 'prune\t%s\n' "$wt"
+    return 0
+  fi
+  # Only a real folder directly under the base: a symlink could lead anywhere (D3).
+  local real_parent=""
+  real_parent="$(cd "$parent" 2>/dev/null && pwd -P)" || real_parent=""
+  if [[ -L "$wt" || -z "$real_parent" || "$real_parent" != "$base_real" ]]; then
+    printf 'defer\t%s\t%s\n' "$wt" "the holder is a symlink, or its real folder is not under ${base}"
+    return 0
+  fi
+  # Only the session id dispatch derives itself, sid-<pid>-<starttime> (SPEC-384 P3).
+  if [[ ! "$name" =~ ^issue-${issue}-sid-[0-9]+-[0-9]+$ ]]; then
+    printf 'defer\t%s\t%s\n' "$wt" "its name carries no session id of the form sid-<pid>-<starttime>"
     return 0
   fi
   if [[ "$witness" != "claim" ]]; then
@@ -174,7 +240,71 @@ issue_branch_holder_plan() {
     printf 'defer\t%s\t%s\n' "$wt" "held for a human by an earlier dispatch: ${why%%$'\n'*}"
     return 0
   fi
+  # A git process may still be running there; its lock is never removed here (P4).
+  if [[ -e "${recorded}/index.lock" ]]; then
+    printf 'defer\t%s\t%s\n' "$wt" "its index.lock is present, so a git process may still be running there"
+    return 0
+  fi
   printf 'reuse\t%s\n' "$wt"
+}
+
+# _issue_branch_operation_on <worktree-git-dir> <branch>: prints "rebase" or "bisect" when
+# git's own state files there say that operation started from <branch>, nothing when not.
+# A state file, or its folder, that exists but cannot be read returns 1: never "not busy".
+_issue_branch_operation_on() {
+  local gd="$1" br="$2" f d text
+  if [[ ! -r "$gd" || ! -x "$gd" ]]; then
+    echo "issue-branch: could not read the git directory '${gd}'." >&2
+    return 1
+  fi
+  for d in rebase-merge rebase-apply; do
+    if [[ -e "${gd}/${d}" && ! ( -r "${gd}/${d}" && -x "${gd}/${d}" ) ]]; then
+      echo "issue-branch: could not read '${gd}/${d}'." >&2
+      return 1
+    fi
+  done
+  for f in rebase-merge/head-name rebase-apply/head-name BISECT_START; do
+    [[ -e "${gd}/${f}" ]] || continue
+    if [[ ! -r "${gd}/${f}" ]] || ! text="$(<"${gd}/${f}")"; then
+      echo "issue-branch: could not read '${gd}/${f}'." >&2
+      return 1
+    fi
+    text="${text%%$'\n'*}"
+    if [[ "$text" == "refs/heads/${br}" || "$text" == "$br" ]]; then
+      if [[ "$f" == BISECT_START ]]; then echo bisect; else echo rebase; fi
+      return 0
+    fi
+  done
+}
+
+# issue_branch_reuse_prepare <repo> <branch> <holder> <set-aside-root>: bring a holder the
+# plan said to reuse up to date, and move the previous run's dispatcher files aside, BEFORE
+# the dispatch's point of no return (SPEC-384 design, *Reuse in place*). The caller has
+# pinned the holder (agent_worktree_pin). Every refusal returns 1, says why on stderr, and
+# leaves the tree exactly as it was: the fast-forward is git's own all-or-nothing check,
+# told never to overwrite an ignored file and never to stash (P1, P2). Nothing is reset,
+# stashed, cleaned or removed. Prints the set-aside directory when files were moved.
+issue_branch_reuse_prepare() {
+  local repo="$1" br="$2" wt="${3%/}" root="$4" recorded resolved mode="" ref="" ff="" out
+  recorded="$(launcher_worktree_git_dir "$repo" "$wt" 2>/dev/null)" || recorded=""
+  resolved="$(cd "$wt" 2>/dev/null && pwd -P)" || resolved=""
+  if [[ -z "$recorded" || -z "$resolved" || "${AGENT_WORKTREE_GIT_DIR:-}" != "$recorded" \
+        || "${AGENT_WORKTREE:-}" != "$resolved" ]]; then
+    echo "issue-branch: the pinned worktree is not '${wt}' with the git directory the repository recorded for it." >&2
+    return 1
+  fi
+  read -r mode ref ff <<<"$(issue_branch_plan "$repo" "$br")"
+  if [[ "$mode" != existing ]]; then
+    echo "issue-branch: the branch plan for ${br} is '${mode:-none}', not 'existing', for a worktree that has it checked out." >&2
+    return 1
+  fi
+  if [[ "$ref" != "-" ]]; then
+    if ! out="$(agent_worktree_git merge --ff-only --no-overwrite-ignore --no-autostash -q "$ref" 2>&1)"; then
+      echo "issue-branch: git refused to fast-forward '${wt}' onto ${ref}; it is left exactly as it was: ${out}" >&2
+      return 1
+    fi
+  fi
+  issue_branch_set_aside_artifacts "$wt" "$root"
 }
 
 # issue_branch_mark_held <worktree-git-dir> <reason>: record that a gate held this worktree

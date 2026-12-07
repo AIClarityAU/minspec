@@ -47,22 +47,22 @@ Test files named without a path are in `packages/minspec/tests/`.
 
 ## 1 - Holder check and reuse (open PR #4167)
 
-- [ ] **1.1 Holder plan library** (FR-1, FR-3, FR-5; AC-5, AC-7; D1 to D3).
+- [x] **1.1 Holder plan library** (FR-1, FR-3, FR-5; AC-5, AC-7; D1 to D3).
   *Files:* `scripts/lib/issue-branch.sh`, `dispatch-worktree-holder.test.ts`,
   `agent-launch-sites.test.ts`. *Prerequisites:* none. *Test:* the holder-state cases in
   `dispatch-worktree-holder.test.ts` and the worktree-list case in
   `agent-launch-sites.test.ts`. *Left for later:* 2.1 and 2.4 to 2.6. Also cite the
   2026-11-27 comment on #3909 for the incident in the test header, and drop any count that
   it does not support.
-- [ ] **1.2 Set aside the previous run's dispatcher files** (FR-3; AC-3).
+- [x] **1.2 Set aside the previous run's dispatcher files** (FR-3; AC-3).
   *Files:* `scripts/lib/issue-branch.sh`, `dispatch-worktree-holder.test.ts`.
   *Prerequisites:* 1.1. *Test:* the `issue_branch_set_aside_artifacts` cases.
-- [ ] **1.3 Wire the check in after the claim and before `DISPATCH_CLAIMED=1`** (FR-3 to
+- [x] **1.3 Wire the check in after the claim and before `DISPATCH_CLAIMED=1`** (FR-3 to
   FR-5; AC-3, AC-4, AC-6). *Files:* `scripts/dispatch-issue.sh`,
   `dispatch-worktree-holder.test.ts`, `dispatch-outcome-status.test.ts`.
   *Prerequisites:* 1.1, 1.2. *Test:* the wiring cases, and the deferred-holder case that
   answers "refused" and gives the claim back. *Left for later:* 2.2 to 2.4 and 2.7 to 2.9.
-- [ ] **1.4 Mark held worktrees and never reuse them** (supports FR-3; the marker is not a
+- [x] **1.4 Mark held worktrees and never reuse them** (supports FR-3; the marker is not a
   SPEC-384 requirement). *Files:* `scripts/lib/issue-branch.sh`,
   `scripts/dispatch-issue.sh`, `dispatch-worktree-holder.test.ts`. *Prerequisites:* 1.1,
   1.3. *Test:* the marker and three-hold-function cases. Task 3.1 settles the overlap with
