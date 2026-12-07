@@ -1,7 +1,7 @@
 ---
 id: SPEC-421
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-003  # SDD Core Methodology - a dispatch that spends tokens must leave a state the ranker can act on
@@ -12,9 +12,9 @@ implements_reason: >-
   scripts/dispatch-issue.sh (the post-agent arm), scripts/dispatch-ready-check.sh and the
   blocker reader it calls (open-blockers.ts).
 phases:
-  specify: in-progress
-  clarify: pending
-  plan: pending
+  specify: done
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---
