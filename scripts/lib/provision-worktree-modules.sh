@@ -68,9 +68,13 @@ provision_worktree_modules() {
     echo "  node_modules: 'npm ci --offline' failed in ${wt}." >&2
     # #3972: a container restart empties an overlay-resident npm cache, so every offline
     # install then fails ENOTCACHED. Name that cause instead of leaving a bare npm error.
-    local cache="${npm_config_cache:-${NPM_CONFIG_CACHE:-${HOME:-}/.npm}}"
-    if [[ -z "$(ls -A "${cache}/_cacache" 2>/dev/null)" ]]; then
-      echo "  npm cache is empty (${cache}/_cacache missing): likely a container restart wiped it. Run one online 'npm ci', or set npm_config_cache to a host-mounted path (#3972)." >&2
+    # Ask the SAME scrubbed npm which cache it uses: the launcher's `env -i` allowlist drops
+    # npm_config_cache, so this shell's own env does not describe the install that failed.
+    # Advisory only - the install has already failed and still returns 1 below.
+    local cache
+    cache="$(cd "$wt" && bash "$AGENT_LAUNCH_ENV" npm config get cache 2>/dev/null)" || cache=""
+    if [[ -n "$cache" && -z "$(ls -A "${cache}/_cacache" 2>/dev/null)" ]]; then
+      echo "  npm cache is empty or missing (${cache}/_cacache): likely a container restart wiped it. Run one online 'npm ci', or point npm at a host-mounted cache with 'cache=<path>' in ~/.npmrc (an npm_config_cache env var does not reach this scrubbed install) (#3972)." >&2
     fi
     return 1
   fi

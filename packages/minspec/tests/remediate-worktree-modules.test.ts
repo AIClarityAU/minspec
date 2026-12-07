@@ -73,24 +73,49 @@ describe('provision_worktree_modules (#3238)', () => {
     expect(fs.readFileSync(path.join(f.dir, 'calls'), 'utf-8')).toMatch(/--ignore-scripts/);
   });
 
-  it('names an empty npm cache as the cause of a failed offline install (#3972)', () => {
-    const f = fixture('exit 1');
-    const empty = path.join(f.dir, 'emptycache');
-    fs.mkdirSync(empty);
-    const r = spawnSync('bash', ['-c', `source "${LIB}" && provision_worktree_modules "${f.wt}"`], {
+  // The diagnostic must name the cache the SCRUBBED npm uses. `npm ci` runs under
+  // AGENT_LAUNCH_ENV (`env -i` + allowlist), which drops npm_config_cache, so an outer
+  // npm_config_cache says nothing about the install that failed (#3977 review). The fake
+  // npm answers `config get cache` the way real npm resolves it: env var if it reached
+  // npm, else $HOME/.npm.
+  const CACHE_AWARE_FAIL = 'if [[ "$1 $2 $3" == "config get cache" ]]; then echo "${npm_config_cache:-$HOME/.npm}"; exit 0; fi\nexit 1';
+
+  function cacheRun(f: { dir: string; bin: string; wt: string }, home: string, outerCache: string) {
+    return spawnSync('bash', ['-c', `source "${LIB}" && provision_worktree_modules "${f.wt}"`], {
       encoding: 'utf-8',
-      env: { ...process.env, PATH: `${f.bin}:${process.env.PATH}`, AGENT_LAUNCH_ENV: LAUNCH_ENV, npm_config_cache: empty },
+      env: { ...process.env, PATH: `${f.bin}:${process.env.PATH}`, AGENT_LAUNCH_ENV: LAUNCH_ENV, HOME: home, npm_config_cache: outerCache },
     });
+  }
+
+  function populate(cacheDir: string) {
+    fs.mkdirSync(path.join(cacheDir, '_cacache'), { recursive: true });
+    fs.writeFileSync(path.join(cacheDir, '_cacache', 'x'), '1');
+  }
+
+  it('names the scrubbed npm cache when it is empty, even if an outer npm_config_cache is populated (#3972)', () => {
+    const f = fixture(CACHE_AWARE_FAIL);
+    const home = path.join(f.dir, 'home');
+    fs.mkdirSync(path.join(home, '.npm'), { recursive: true });
+    const outer = path.join(f.dir, 'outercache');
+    populate(outer);
+    const r = cacheRun(f, home, outer);
     expect(r.status).not.toBe(0);
-    expect(r.stderr).toMatch(/npm cache is empty/);
-    // A populated cache must not be blamed.
-    fs.mkdirSync(path.join(empty, '_cacache'));
-    fs.writeFileSync(path.join(empty, '_cacache', 'x'), '1');
-    const r2 = spawnSync('bash', ['-c', `source "${LIB}" && provision_worktree_modules "${f.wt}"`], {
-      encoding: 'utf-8',
-      env: { ...process.env, PATH: `${f.bin}:${process.env.PATH}`, AGENT_LAUNCH_ENV: LAUNCH_ENV, npm_config_cache: empty },
-    });
-    expect(r2.stderr).not.toMatch(/npm cache is empty/);
+    expect(r.stderr).toMatch(/npm cache is empty or missing/);
+    expect(r.stderr).toContain(path.join(home, '.npm'));
+    expect(r.stderr).not.toContain(outer);
+    // The advice must be one that reaches the scrubbed npm: ~/.npmrc, not an env var.
+    expect(r.stderr).toMatch(/\.npmrc/);
+  });
+
+  it('does not blame a populated scrubbed cache, even if the outer npm_config_cache is empty (#3972)', () => {
+    const f = fixture(CACHE_AWARE_FAIL);
+    const home = path.join(f.dir, 'home');
+    populate(path.join(home, '.npm'));
+    const outer = path.join(f.dir, 'outercache');
+    fs.mkdirSync(outer);
+    const r = cacheRun(f, home, outer);
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).not.toMatch(/npm cache is empty/);
   });
 
   it('a successful offline install gives a real, non-symlink node_modules', () => {
