@@ -7,7 +7,7 @@ product: minspec
 epic: EPIC-006  # Trust, Consent & Supply Chain - a pin is only safe while someone bumps it under review
 aspects: [supply-chain, ci, pins, review-gate, no-silent-gate, blast-radius, dev-infra]
 depends_on: [DR-005]  # DR-005 (pre-publish supply-chain gate) is where the "bumping the pin is a manual, reviewed step" rule and the four-surface bumblebee drift test come from
-relates_to: [DR-061, DR-103, DR-097, "#658", "#627", "#850", "#866", "#1506", "#1867"]
+relates_to: [SPEC-499, DR-061, DR-103, DR-097, "#658", "#627", "#850", "#866", "#1506", "#1867"]
 phases:
   specify: in-progress
   clarify: pending
@@ -34,9 +34,19 @@ a pin nobody bumps goes stale: old scanner, missed fixes, an AI reviewer two ver
 This spec adds a scheduled check that, for every pin, looks upstream for something newer,
 and when there is, opens one pull request per pin with the bump and the upstream changelog
 link. Nothing merges by itself: every bump waits for a human, and the security-sensitive ones
-(the scanner, anything running with a write token) also wait for a security review. It also
-tidies the GitHub Actions pins, which today mix full commit SHAs and moving `@v4`/`@v5` tags,
-sometimes for the same action.
+(the scanner, anything running with a write token) also wait for a security review.
+
+## Scope boundary with SPEC-499
+
+SPEC-499 (repo-wide Actions SHA-pin gate, EPIC-006, `specifying`) owns the **form** of every
+GitHub Actions `uses:` ref: pinning each one to a commit SHA with a `# vX.Y.Z` comment, reusing
+one vetted SHA per action (its FR-1..FR-4), and the repo-wide gate that fails on a moving
+`uses:` ref (its FR-5..FR-7). This spec does **not** re-specify any of that and builds no
+second `uses:` matcher. It owns what SPEC-499 leaves out: keeping pins **current** - the
+inventory of non-Actions tool pins, the scheduled upstream check, the reviewed bump path, the
+cooldown, and the security-review hold. For Actions, "keeping current" is the proposal channel
+in Clarify **D1** (SPEC-499 lists Dependabot for `github-actions` as out of its scope), and it
+starts only after SPEC-499 has landed the SHA pins.
 
 Cost: a few pull requests a month to read and merge by hand, and the checker itself is one
 more scheduled job that can break - and when it breaks it must say so, not go quiet.
@@ -50,10 +60,10 @@ now. Each line cites the file it was read from.
 
 | Pin | Where | State now |
 |---|---|---|
-| bumblebee scanner (`cmd/bumblebee`) | `scripts/check-supply-chain.sh:39`, `scripts/fetch-bumblebee-catalogs.sh`, `.github/workflows/ci.yml:345`, `.github/workflows/supply-chain-daily.yml:36` | Pinned to main SHA `4a02b80…` (DR-005 2026-07-26 amendment), **not** `v0.1.2` as #658 says. Four surfaces kept equal by `packages/minspec/tests/fetch-bumblebee-catalogs.test.ts`. DR-005 says to revert to a `vX` tag once upstream releases one that reads catalog schema 0.2.0. |
-| Claude Code CLI | `.github/workflows/ai-review.yml:301` (`npm install -g @anthropic-ai/claude-code@2.1.201`) | Exact-version pin, still `2.1.201` - stale per #658. |
+| bumblebee scanner (`cmd/bumblebee`) | `scripts/check-supply-chain.sh:43`, `scripts/fetch-bumblebee-catalogs.sh`, `.github/workflows/ci.yml:345`, `.github/workflows/supply-chain-daily.yml:36` | Pinned to main SHA `4a02b80…` (DR-005 2026-07-26 amendment), **not** `v0.1.2` as #658 says. Four surfaces kept equal by `packages/minspec/tests/fetch-bumblebee-catalogs.test.ts`. DR-005 says to revert to a `vX` tag once upstream releases one that reads catalog schema 0.2.0. |
+| Claude Code CLI | `.github/workflows/ai-review.yml:434` (`npm install -g @anthropic-ai/claude-code@2.1.201`) | Exact-version pin, still `2.1.201` - stale per #658. |
 | Go toolchain | `.github/workflows/ci.yml:356`, `.github/workflows/supply-chain-daily.yml:50` (`go-version: 'stable'`) | **Floating**, not pinned. The hardcoded `GO_BIN` path #658 cites is gone: `check-supply-chain.sh` now resolves a toolchain (`resolve_go_bin`, #1506/#1867). |
-| GitHub Actions | `.github/workflows/*.yml` | Mixed. SHA-pinned: `actions/create-github-app-token` (3), `actions/checkout` (4, at **two different** SHAs), `actions/setup-node` (2). Moving tag: `actions/checkout@v5` (12), `actions/setup-node@v4` (8), `actions/upload-artifact@v4` (3), `actions/setup-go@v5` (2), `actions/github-script@v7` (1), `JamesIves/github-pages-deploy-action@v4` (1). |
+| GitHub Actions | `.github/workflows/*.yml` | Form and gate owned by SPEC-499 (see its re-measured table); listed here for context only. Mixed. SHA-pinned: `actions/create-github-app-token` (3), `actions/checkout` (4, at **two different** SHAs), `actions/setup-node` (2). Moving tag: `actions/checkout@v5` (12), `actions/setup-node@v4` (8), `actions/upload-artifact@v4` (3), `actions/setup-go@v5` (2), `actions/github-script@v7` (1), `JamesIves/github-pages-deploy-action@v4` (1). |
 
 (Counts are from `grep -rhoE "uses: [^ ]+" .github/workflows | sort | uniq -c` on that commit;
 the plan must re-run it, because pins move.)
@@ -84,16 +94,17 @@ the plan must re-run it, because pins move.)
   decision; it must not live under `.github/workflows/` (C1).
 - **FR-2 - Drift gate across surfaces, generalised.** A test asserts, for every inventory
   entry, that each listed surface carries exactly the inventory's value, and that no
-  in-scope pin exists on disk without an inventory entry (an unlisted `uses:` or an
-  unlisted `npm install -g …@` in a workflow fails the test, naming file:line). The
-  matcher must be YAML-aware or anchored to a `uses:` step key, because a plain grep also
-  matches prose such as `uses: write` or `uses: the`. This
+  in-scope pin exists on disk without an inventory entry (an unlisted `npm install -g …@`
+  in a workflow, or an unlisted Go `@<ref>` install in a script, fails the test, naming
+  file:line). Actions `uses:` refs are not checked here: SPEC-499's gate (its FR-5) is the
+  one matcher for them. If Clarify D1 picks an option where this checker must read `uses:`
+  refs, it reuses SPEC-499's matcher rather than adding a parallel one. This
   generalises the bumblebee-only four-surface test in `fetch-bumblebee-catalogs.test.ts`
   rather than adding a parallel one; that test's existing assertions keep passing.
 - **FR-3 - Allowed pin forms are enforced.** The drift test rejects a moving ref - a branch
-  name, `@latest`, `'stable'`, a bare major tag like `@v4` - for any entry whose allowed form
-  is `sha` or `exact-version`. Whether bare-major Actions tags and `go-version: 'stable'` stay
-  permitted is Clarify **D3**/**D4**.
+  name, `@latest`, `'stable'`, a bare major tag - for any inventory entry whose allowed form
+  is `sha` or `exact-version`. Whether `go-version: 'stable'` stays permitted is Clarify
+  **D4**. A moving Actions `uses:` ref is rejected by SPEC-499's gate, not by this test.
 
 ### Scheduled check
 
@@ -137,24 +148,24 @@ the plan must re-run it, because pins move.)
   Mechanism is a Plan decision; the requirement is that the checker's own silence is caught
   by something that is not the checker.
 
-### One-off normalisation (part of this spec, ships before the scheduled job)
+### One-off normalisation
 
-- **FR-11 - Normalise GitHub Actions pins.** Every `uses:` reference in
-  `.github/workflows/**` is rewritten to the form Clarify **D3** chooses, with a trailing
-  `# vX.Y.Z` comment on SHA pins so a reader and the checker can see the human version. The
-  same action is pinned to the same value in every workflow (today `actions/checkout` sits at
-  `@v5` and two different SHAs). This edit is a founder push (C1).
+- **FR-11 - Actions pin normalisation is SPEC-499's, and a precondition here.** Rewriting
+  every `uses:` ref to a SHA with a `# vX.Y.Z` comment, one value per action, is SPEC-499
+  FR-1..FR-4; this spec does not do it. The scheduled job proposes Actions bumps (under D1)
+  only once SPEC-499's pins have landed on `main`.
 - **FR-12 - Bring the stale Claude Code CLI pin current** as the first bump, through the same
   reviewed path the checker will use, so the path is exercised once by hand before it is
   automated.
 
 ## Acceptance criteria
 
-- **AC-1** - The inventory lists every pin in the Current-state table (or the Plan's
-  re-audited version of it); deleting any one surface's value or adding an unlisted `uses:`
-  makes the drift test fail naming file:line (FR-1, FR-2).
-- **AC-2** - With a `uses: actions/checkout@v5` reintroduced into a workflow after FR-11, the
-  drift test fails (FR-3, under D3 = SHA).
+- **AC-1** - The inventory lists every non-Actions pin in the Current-state table (or the
+  Plan's re-audited version of it); deleting any one surface's value or adding an unlisted
+  `npm install -g …@x` to a workflow makes the drift test fail naming file:line (FR-1, FR-2).
+- **AC-2** - With `npm install -g @anthropic-ai/claude-code@latest` in a workflow, the drift
+  test fails naming file:line (FR-3). The `uses: actions/checkout@v5` case is SPEC-499 AC-4,
+  not repeated here.
 - **AC-3** - Given a fixture upstream with a newer tag older than the cooldown, one run opens
   exactly one proposal bumping every surface of that entry; a second run opens none and
   updates the first (FR-5).
@@ -211,11 +222,8 @@ the plan must re-run it, because pins move.)
 - **D2 - Cadence.** `a` weekly **(rec)**, low PR noise; *cost:* a security fix can wait up to
   a week plus the cooldown. `b` daily, alongside `supply-chain-daily.yml`; *cost:* more runs
   and more chances to see a release inside its cooldown window repeatedly.
-- **D3 - Actions pin form.** `a` full SHA + version comment for **every** action **(rec)** -
-  one rule, no per-action judgement, and it is what Dependabot keeps current under D1-`a`;
-  *cost:* every action bump is a reviewed PR, including trivial first-party ones. `b` SHA only
-  for actions in jobs holding a secret or write token, `@vN` elsewhere (#658's wording); *cost:*
-  the drift test must know which jobs are privileged, and that classification itself drifts.
+- **D3 - Actions pin form.** Not decided here: it is SPEC-499's DQ-4 (pin every action, or
+  only third-party ones). This spec's D1 proposes bumps in whatever form SPEC-499 settles.
 - **D4 - Go toolchain.** Today `go-version: 'stable'` floats in the two jobs that build and run
   the pinned scanner. `a` pin an exact `go-version` and bring it under the checker **(rec)** -
   the scanner build becomes reproducible; *cost:* one more pin to bump, and Go's toolchain is
@@ -242,6 +250,8 @@ the plan must re-run it, because pins move.)
 
 - npm `dependencies` / `devDependencies` and `package-lock.json` (DR-005: lockfile + `npm audit`).
 - The cross-repo mmo-platform bumblebee consumers (tracked as mmo-platform#21 per DR-005).
+- The form of GitHub Actions `uses:` refs, their one-off SHA normalisation, and the gate
+  that rejects a moving `uses:` ref: all SPEC-499 (repo-wide Actions SHA-pin gate).
 - The bumblebee security review itself (#658 names it as a separate issue; this spec only
   gates on it, FR-7).
 - Any adopter-facing pinning feature in the extension.
