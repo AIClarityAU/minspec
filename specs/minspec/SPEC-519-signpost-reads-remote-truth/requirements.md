@@ -1,5 +1,5 @@
 ---
-id: SPEC-137
+id: SPEC-519
 type: requirements
 status: specifying
 tier: T3
@@ -16,7 +16,7 @@ phases:
   implement: pending
 ---
 
-# SPEC-137 — Signpost reads remote truth, not a stale working tree
+# SPEC-519 — Signpost reads remote truth, not a stale working tree
 
 Issue: #1213 (Next-Task points at already-accepted DR-072). Same class as #581 (INDEX regeneration reads DR frontmatter from the working tree). Surface: SPEC-012 / DR-019 resolver, SPEC-010 graph.
 
@@ -38,7 +38,7 @@ The Next-Task signpost must never name an item that is already resolved on `orig
 - **FR-4 Remote-truth status (the removal, see Decision D1).** Approvable status (`status:` of DRs/specs) used by the resolver is read from the base ref (`git show <base ref>:<path>`) when that ref resolves, so an item accepted upstream is never named as outstanding.
 - **FR-5 Local work still counts.** Items that exist only locally (new uncommitted/unpushed spec or DR, branch work) are still surfaced from the working tree; remote truth overrides only the *status of items that exist on the base ref*.
 - **FR-6 Offline.** All of the above uses locally cached refs only. Refreshing `origin/main` is the user's act (or an existing opted-in fetch), never done silently by the signpost.
-- **FR-7 Degrade.** Any failure in FR-1/FR-4 degrades to the working-tree reading plus the FR-3 notice; it must not throw (INV-DEGRADE from SPEC-012).
+- **FR-7 Degrade.** Any failure in FR-1/FR-4 degrades to the working-tree reading plus the FR-3 notice; it must not throw (SPEC-012 FR-10, honest degradation).
 - **FR-8 Shared path.** Command, status bar and the headless reader (SPEC-076) all go through one function so they cannot disagree.
 
 ## Acceptance criteria
@@ -49,10 +49,10 @@ The Next-Task signpost must never name an item that is already resolved on `orig
 - **AC-4.** Item present only in the working tree (not on base) is still surfaced.
 - **AC-5.** Up to date (N=0): output identical to today (no new text).
 - **AC-6.** Test binds the source of truth at the T0 level: given a tree behind its base, the signpost never names an item resolved upstream. The test must fail on the current code (red-first).
+- **AC-7.** No network call is made (spy on spawned git args: only `rev-list`, `show`, `rev-parse`).
 - **AC-8 (precedence).** Item on the base ref with a newer uncommitted local `status:` change (e.g. a local accept not yet pushed): the working-tree status wins and the signpost reflects it; remote status overrides only when the working-tree copy is unmodified relative to `HEAD`. Settled in Clarify if D1 changes this rule.
 - **AC-9 (rename/move).** Item renamed or moved between the base ref and the working tree: matched by approvable id (`DR-NNN`/`SPEC-NNN`), not path; a path-only miss must not fall back to treating it as local-only with a stale status.
 - **AC-10 (base-ref fallback).** Where D2 resolves `origin/HEAD` and falls back to `origin/main`: a repo with no `origin/HEAD` uses the fallback and the output states which base ref was read.
-- **AC-7.** No network call is made (spy on spawned git args: only `rev-list`, `show`, `rev-parse`).
 
 ## Invariants this must not break
 
@@ -60,7 +60,7 @@ The Next-Task signpost must never name an item that is already resolved on `orig
 2. No silent gate: stale or unknown never reads as current (FR-2, FR-3).
 3. Blast radius: behaviour only inside a `.minspec/` repo; no machine-wide config.
 - Tier-0 purity of `resolveNextTask` in `@aiclarity/shared` (no git/vscode in it); the git read lives in the extension layer.
-- INV-DEGRADE (SPEC-012): never crash the thread.
+- Honest degradation (SPEC-012 FR-10): never crash the thread.
 
 ## Decisions needed (Clarify)
 
