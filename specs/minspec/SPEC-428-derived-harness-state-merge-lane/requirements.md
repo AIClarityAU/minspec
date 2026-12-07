@@ -1,7 +1,7 @@
 ---
 id: SPEC-428
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-003  # SDD Core Methodology - harness refresh is a core write path of the SDD scaffold
@@ -12,9 +12,9 @@ implements_reason: >-
   (MINSPEC_GITIGNORE_ENTRIES, an untrack migration), packages/minspec/src/lib/docs-corpus.ts and
   scripts/lib/docs-corpus.sh (only if option B of DQ-1 is chosen), and the docs-lane template.
 phases:
-  specify: in-progress
-  clarify: pending
-  plan: pending
+  specify: done
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---
