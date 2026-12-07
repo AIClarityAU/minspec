@@ -1,7 +1,7 @@
 ---
 id: SPEC-505
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-006  # Trust, Consent & Supply Chain - a copied-from upstream that moved unseen is a supply-chain signpost that lies
@@ -14,9 +14,9 @@ implements_reason: >-
   witness job under .github/workflows/, a detection and an evaluation script under scripts/,
   a lock file and per-upstream ledgers) are fixed at Plan; their location depends on Clarify Q4.
 phases:
-  specify: in-progress
-  clarify: pending
-  plan: pending
+  specify: done
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---

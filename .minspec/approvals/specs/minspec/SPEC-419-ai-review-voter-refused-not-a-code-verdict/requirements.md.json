@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-419-ai-review-voter-refused-not-a-code-verdict/requirements.md",
+  "specHash": "433fd4c3b5b786be4f59d41b938dabc4185e2235a79132e42357126791f2e355",
+  "approvedAt": "2026-12-07T05:18:45.443Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-419-1204b",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4307#issuecomment-7471950113"
+}
