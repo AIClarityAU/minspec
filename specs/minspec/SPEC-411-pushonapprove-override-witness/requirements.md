@@ -8,7 +8,7 @@ epic: EPIC-006  # Trust, Consent & Supply Chain — DR-071/DR-078/DR-080's own s
 relates_to: [DR-071, DR-078, DR-080, DR-066, SPEC-050, SPEC-057, "#1021", "#1022"]
 phases:
   specify: done
-  clarify: pending
+  clarify: done
   plan: pending
   tasks: pending
   implement: pending
@@ -190,6 +190,8 @@ design — DR-078).
   they could have fixed it, and ties a user-facing notice to a code path that already has
   its own toast/prompt UI to avoid competing with.
 
+**Recorded selection:** Option A - at extension activation, the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; the DR-123 Clarify-closing rule). Approving this spec ratifies it.
+
 **DQ-2 — What is the surfacing mechanism?**
 - **Option A — a persistent status-bar / problem indicator** that stays visible every
   session until the override is resolved. *(rec)* Matches the severity: this is a standing
@@ -204,6 +206,8 @@ design — DR-078).
   user to exactly the silent-override state #1462 reports, with no second chance short of
   re-triggering the condition.
 
+**Recorded selection:** Option A - a persistent status-bar / problem indicator, the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; the DR-123 Clarify-closing rule). Approving this spec ratifies it.
+
 **DQ-3 — Scope of the detector: this one key, or generalised?**
 - **Option A — `minspec.pushOnApprove` only.** *(rec)* It is the only MinSpec setting with
   a documented personal-standing-consent story (DR-071/DR-078); no second instance of this
@@ -217,6 +221,8 @@ design — DR-078).
   that does not exist yet (YAGNI risk), though it would mean this spec is the last time the
   shape needs specifying.
 
+**Recorded selection:** Option A - `minspec.pushOnApprove` only, the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; the DR-123 Clarify-closing rule). Approving this spec ratifies it.
+
 **DQ-4 — Does `.minspec/preferences.json` vs. a VS Code user-level value get its own
 mismatch check?** `effectivePushOnApproveMode()` already lets `.minspec/preferences.json`
 win outright over the VS Code setting ([DR-078 §4](../../../docs/decisions/DR-078.md)), so
@@ -229,6 +235,8 @@ committed file nobody meant to constrain them) and is treated as **out of scope*
 spec; flag for a follow-up issue only if it is observed to actually bite someone, per the
 "materialize only actionable follow-ups" convention (DR-071's own follow-ups section uses
 the same restraint).
+
+**DQ-4 note:** it names no options and the spec text above already decides it (out of scope, deferred), so there is nothing to select. The "Recorded selection" lines for DQ-1, DQ-2 and DQ-3 are the three open picks.
 
 ## Out of scope / non-goals
 
