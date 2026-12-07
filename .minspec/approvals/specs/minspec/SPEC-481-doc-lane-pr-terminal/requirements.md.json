@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-481-doc-lane-pr-terminal/requirements.md",
+  "specHash": "966709204d4b6c5ee996a188df1fd51b96b48e16e174fae53b7519b846f3b7ea",
+  "approvedAt": "2026-12-07T09:53:39.199Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-481-1204b",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4315#issuecomment-7476414250"
+}
