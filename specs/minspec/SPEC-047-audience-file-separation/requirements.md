@@ -79,6 +79,9 @@ so a whole file cannot be one of its entries (RD-1, amended 2026-12-07, #3474).
   slice (the warning rule of FR-2/FR-3 would never ship). Cost: if SPEC-013's registry is
   ever built, there are two tables to keep aligned (the SPEC-030 two-sources failure mode);
   the remedy then is to fold this map into that registry, which is a data move.
+  **Recorded selection:** the standalone map. An agent picked it; no human chose it, and the
+  plan this amends had marked no option as recommended. Approving this spec ratifies the pick;
+  the approver may change it.
 - **RD-2 (single source) — map is authoritative; CODEOWNERS generated from it.** The
   audience→file map is the one source of truth; SPEC-045's `CODEOWNERS` globs are generated
   and drift-validated from it, offline (Tier-0). Prevents routing silently diverging from
