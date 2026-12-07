@@ -78,6 +78,10 @@ PR branch for human review, and never merges.
 ## Decisions needed (Clarify)
 
 1. **Where does the loop run?** (a) Extend the local `dispatch-issue.sh` chain only **(rec)**, reuses the #342 unit; costs coverage — PRs not dispatched locally are not auto-fixed. (b) Also a GitHub Action trigger on label; broader coverage, but needs a workflow file (founder-push only, DR-097/DR-103) and a credentialed poster.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 2. **Is `moderate`'s MEDIUM tier real?** The reviewer today emits MAJOR/LOW. (a) Extend the reviewer prompt to emit MEDIUM/HIGH/CRITICAL **(rec)**, gives the three levels meaning; costs a reviewer-prompt change and possible drift in verdicts. (b) Map only existing tokens, making `moderate` ≡ `major` until reviewer changes; cheaper but the middle level is vacuous.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 3. **Round bound.** (a) Fixed 2 per DR-033 **(rec)**; (b) configurable `aiReview.autoFixRounds`, more flexible but an extra key and unbounded-config risk.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 4. **Unknown severity (FR-4).** (a) Treat as MAJOR **(rec)**, never hides a finding but may over-fix; (b) treat as LOW, fewer fixes but can skip a real defect.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.

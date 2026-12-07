@@ -1,7 +1,7 @@
 ---
 id: SPEC-503
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-006  # Trust, Consent & Supply Chain - Initialize must not silently switch off checks a project already relies on
@@ -16,7 +16,7 @@ implements: [packages/minspec/src/lib/hooks-takeover.ts, packages/minspec/tests/
 phases:
   specify: done
   clarify: done
-  plan: pending
+  plan: in-progress
   tasks: pending
   implement: pending
 ---
