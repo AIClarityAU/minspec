@@ -1,7 +1,7 @@
 ---
 id: SPEC-421
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-003  # SDD Core Methodology - a dispatch that spends tokens must leave a state the ranker can act on
@@ -12,9 +12,9 @@ implements_reason: >-
   scripts/dispatch-issue.sh (the post-agent arm), scripts/dispatch-ready-check.sh and the
   blocker reader it calls (open-blockers.ts).
 phases:
-  specify: in-progress
-  clarify: pending
-  plan: pending
+  specify: done
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---
@@ -71,5 +71,8 @@ When a dispatch ends because the work is already done (already built, duplicate,
 ## Decisions needed (Clarify)
 
 - **DQ-1 What do dependents do when the blocker is weak-evidence held?** (a) leave them refused until a human settles the blocker **(rec)** - safe, but the pipeline stays stalled until someone looks; (b) treat `needs-human-review` blockers as non-blocking - unblocks sooner but may build on work that does not exist.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-2 Who closes on strong evidence?** (a) the dispatcher closes it **(rec)** - the whole point is removing a human step (tenet 1), but a wrong close hides real work, which FR-3 narrows but cannot rule out; (b) always label for review - never wrong, but it keeps the human in the loop for what is mostly rubber-stamping.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-3 What counts as strong?** Candidate: a commit reachable from `origin/main` that touches the issue's named paths, or a merged PR / existing spec that references the issue. Options: strict (commit or merged PR only) **(rec)**, which misses "covered by SPEC-031 FR-3" style cases and sends them to review; or loose (any resolvable reference), which closes more but trusts a citation that need not prove coverage.
+  **Recorded selection:** strict (commit or merged PR only) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
