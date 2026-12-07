@@ -162,6 +162,17 @@ Open section 1 as one pull request. It is dormant: grep shows no caller of the n
   Paste the outcome lines and the core-call count (rate-limit `remaining` before and after) into
   the build pull request's body, with every difference from the spec's measured table (33 pull
   requests, 2026-11-02) explained by name.
+  *Evidence (run 2026-12-06T23:59:58Z to 2026-12-07T00:00:22Z, App token, branch base 23ffb70a,
+  live base read 1bef0bd6; full report in the build pull request #4332 body):* a `gh` shim that
+  refused any `-X` call logged **21 core calls, 0 writes**, exit 0; core rate limit `remaining`
+  4955 before, 4934 after. Outcome lines: lane `on`, repeat-fix share 0.030; #4262 skipped at
+  item 4 (diff has 4 entries, not the record and its spec); #4032 skipped at item 9 (content pull
+  request #4024 reviewed by the builder App, not the trusted reviewer identity); #4285 (SPEC-475)
+  `would-update`, run stopped at its first actionable candidate (FR-14). Against the 2026-11-02
+  table: only #3085 and #3089 are still open, both dropped at the list screen (`hold:human`,
+  #3089 also `ai-review:changes`), matching the table; every other table entry has closed. Every
+  candidate was behind `main`, so no merge was rehearsed live; the merge path is covered by the
+  2.4 fixtures.
 
 Open section 2 as one pull request, after section 1 merges.
 
