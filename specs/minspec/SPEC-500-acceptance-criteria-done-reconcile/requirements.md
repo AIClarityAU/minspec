@@ -1,7 +1,7 @@
 ---
 id: SPEC-500
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-002  # Signpost Integrity - a `done` spec whose criteria are all unticked is a status nothing can confirm or refute
@@ -12,6 +12,12 @@ relates_to: [DR-102, DR-003, DR-123, SPEC-130, SPEC-022, SPEC-341, "#1917", "#15
 # elsewhere, so it is listed under `affects:`. INLINE list form on purpose (#1961).
 implements: [packages/minspec/tests/acceptance-reconcile.test.ts]
 affects: [packages/minspec/src/lib/spec-validator.ts, packages/minspec/src/lib/artifact-graph.ts, packages/minspec/src/lib/config.ts, scripts/validate-frontmatter.ts, scripts/lib/close-finished-specs.ts]
+phases:
+  specify: done
+  clarify: done
+  plan: in-progress
+  tasks: pending
+  implement: pending
 ---
 
 # SPEC-500: A spec cannot claim `done` while its acceptance criteria are unticked

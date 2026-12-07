@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-500-acceptance-criteria-done-reconcile/requirements.md",
+  "specHash": "cd188ba45ec6994700cc749b0d035cc379f2ee38a1cabc4678c70e7786c95fdf",
+  "approvedAt": "2026-12-07T00:49:40.274Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:agent/issue-1917",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4269#issuecomment-7468076603"
+}
