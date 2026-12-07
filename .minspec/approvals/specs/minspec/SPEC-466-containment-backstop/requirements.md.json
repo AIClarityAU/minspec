@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-466-containment-backstop/requirements.md",
+  "specHash": "aea0477089e53928529cacfa9f782726fb2558c008d934058f35046795884557",
+  "approvedAt": "2026-12-07T08:36:31.720Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-466-1203",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4246#issuecomment-7474942633"
+}
