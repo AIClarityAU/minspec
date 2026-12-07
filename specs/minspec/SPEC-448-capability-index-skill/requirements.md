@@ -260,6 +260,8 @@ export function findCapabilities(index: CapabilityIndex, query: string): Capabil
   invariant 3 forbids a per-project write there, and a user-level index would need its own
   `.minspec/` scope gate in its text.
 
+**Recorded selection:** A, this repo's harness first, generator in `@aiclarity/shared` - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 ### OQ-2 - What does an `installed: false` row lead to?
 
 - **A (rec) - read-as-instructions.** The row's route is "Read `<source>` and follow it as
@@ -272,6 +274,8 @@ export function findCapabilities(index: CapabilityIndex, query: string): Capabil
 - **C - index installed capabilities only.** *Cost:* the vendored roster stays invisible,
   which is most of the issue's point.
 
+**Recorded selection:** A, read-as-instructions - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 ### OQ-3 - How does the model match intent to a row?
 
 - **A (rec) - deterministic word and tag match** (FR-8). Tier-0, testable, explainable.
@@ -282,6 +286,8 @@ export function findCapabilities(index: CapabilityIndex, query: string): Capabil
 - **C - embedding search.** Rejected: needs a model or a network call for an offline,
   Tier-0 path.
 
+**Recorded selection:** A, deterministic word and tag match - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 ### OQ-4 - Should "defer, never strip" become a constitution invariant?
 
 The issue asks for it as a Tier-0 rule. This spec makes it INV-1 here. Raising it to
@@ -290,6 +296,8 @@ SCR#50). **Rec: keep it a spec invariant now; propose a constitution amendment o
 second spec needs it.** *Cost:* until then, a different feature could strip without
 tripping any recorded rule.
 
+**Recorded selection:** keep it a spec invariant now; no constitution amendment until a second spec needs it - the option the spec's own text recommends ("Rec: keep it a spec invariant now"), copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 ### OQ-5 - How often may the nudge fire?
 
 - **A (rec) - every matching prompt, one line.** Simple, stateless. *Cost:* in a long
@@ -297,6 +305,8 @@ tripping any recorded rule.
 - **B - once per session per term.** Needs session state in the hook. *Cost:* a second
   relevant prompt later in the session gets no reminder, and per-session state is a new
   surface to keep correct.
+
+**Recorded selection:** A, every matching prompt, one line - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Decision records
 
