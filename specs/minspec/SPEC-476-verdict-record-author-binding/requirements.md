@@ -235,6 +235,7 @@ confirmation (impossible without a second credential, see Problem).
     the filter is already in the tested script. Cost: choosing the newest record across two
     files moves a second rule into every caller, and that is where FR-3's fail-closed ordering
     is easiest to lose.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **D2 — What counts for the label path (FR-4).**
   - (a) **(rec)** The record carries the event's node id, and the reader looks that one event up.
     It binds the approval to a single action GitHub recorded. Cost: approvals made through the
@@ -246,10 +247,12 @@ confirmation (impossible without a second credential, see Problem).
     not taken.
   - (c) Retire the label path. Approvals come only from the CLI, and FR-1(b) is deleted. Cost:
     removes the founder's one-click approval (#1113), which goes against core tenet 1.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **D3 — The time window `W` for FR-4 (6).** (a) **(rec)** 15 minutes: the label path normally
   posts within one workflow run. Cost: a runner queue longer than 15 minutes refuses a genuine
   approval, and the founder has to re-label. (b) 24 hours: fewer refusals in that case, but a
   wider window for reusing a real label action.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **D4 — Does the reader check an approval against the triage record it replaces?** (Problem
   item 4.)
   - (a) **(rec)** Yes, in this spec. The reader also finds the newest triage record that passes
@@ -261,11 +264,13 @@ confirmation (impossible without a second credential, see Problem).
     for issues whose triage record predates the App.
   - (b) Split it into its own issue. It keeps this spec narrow. Cost: until it lands, a
     hand-made approval from an admitted human releases a `hold: human` issue.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **D5 — Keep the association arm for admission?** (a) **(rec)** Keep it as a candidate source.
   Under FR-3, a non-listed collaborator's record can then only cause a visible refusal, never a
   pass. Cost: such an account can hold an issue until it is re-triaged. (b) Drop it: admit
   listed accounts only. Cost: a record from a collaborator who is not listed is silently skipped,
   which is the fail-open ordering FR-3 rejects.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Alternatives rejected
 
