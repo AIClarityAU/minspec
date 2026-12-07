@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-475-review-machinery-reviewable/requirements.md",
+  "specHash": "65f9230d13efb1c841ee18f3f1bbaf689b2e24d7eac0344e1187800087f1b396",
+  "approvedAt": "2026-12-03T21:36:28.143Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:agent/issue-1157",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4163#issuecomment-7213050331"
+}

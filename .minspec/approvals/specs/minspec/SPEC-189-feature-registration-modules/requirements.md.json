@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-189-feature-registration-modules/requirements.md",
+  "specHash": "de576dbd8b914e4f5626cd9c79f1dd1cc1867e7647bf047eea6fcaa9eecdcf83",
+  "approvedAt": "2026-12-03T21:37:20.493Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-189-1203",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4238#issuecomment-7358954360"
+}

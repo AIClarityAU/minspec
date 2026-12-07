@@ -1,7 +1,7 @@
 ---
 id: SPEC-189
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-003  # SDD Core Methodology - code-change safety; sibling of SPEC-040 (import boundaries), which set the layer rules this spec adds one layer to
@@ -21,8 +21,8 @@ implements: [packages/minspec/src/features/activation-context.ts, packages/minsp
 affects: [packages/minspec/src/extension.ts, eslint.config.mjs, packages/minspec/tests/extension-extra.test.ts]
 phases:
   specify: done
-  clarify: pending
-  plan: pending
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---
