@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-507-review-witness-pr-base-binding/requirements.md",
+  "specHash": "10bb5482c316fb01d66ff904732bd431d175206e287ff237a85dee58742c7538",
+  "approvedAt": "2026-12-07T02:33:26.880Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-507-1204",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4304#issuecomment-7469552882"
+}

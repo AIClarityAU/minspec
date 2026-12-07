@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-312-bot-merge-post-merge-audit/requirements.md",
+  "specHash": "c11e278d95b9143fae06783b3c345015a4264fcc3b62e9e8f55f15a6a3e2897e",
+  "approvedAt": "2026-12-06T19:49:26.944Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-312-1204",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4295#issuecomment-7398303752"
+}
