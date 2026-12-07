@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-383-approval-recovery-failure-visible-and-clean/requirements.md",
+  "specHash": "016dc5faf3f07ee1b1a584df97a642d558e54b64fbf90069e8fb78bc41562169",
+  "approvedAt": "2026-12-03T21:36:55.118Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/spec383-d1-1201",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4225#issuecomment-7336307648"
+}
