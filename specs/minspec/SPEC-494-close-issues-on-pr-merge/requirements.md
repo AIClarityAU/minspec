@@ -1,7 +1,7 @@
 ---
 id: SPEC-494
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-002  # Signpost Integrity - an open issue whose work has merged is a false "still to do"
@@ -13,9 +13,9 @@ implements_reason: >-
   answers. Expected surface: one pure judge under `scripts/lib/`, one runner under
   `scripts/`, one workflow under `.github/workflows/`, and tests.
 phases:
-  specify: in-progress
-  clarify: pending
-  plan: pending
+  specify: done
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---
