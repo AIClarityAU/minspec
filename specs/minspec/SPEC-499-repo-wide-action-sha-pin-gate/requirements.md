@@ -192,12 +192,14 @@ required or not.
     machinery file that needs a human `--admin` merge.
   - `b` Leave it to #1886. The repo-wide gate then lists `ready-to-merge.yml` under
     FR-7's known-debt set until #1886 merges.
+  **Recorded selection:** `a`, fold #1886 in - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-2 - Does the gate require the `# vX.Y.Z` comment?**
   - `a` **Require it (rec).** Without it, a bump PR's diff is two opaque hex strings and a
     reviewer cannot see which release was taken. Cost: every bump must carry the comment
     or CI goes red. This adds to the recurring cost the issue describes: every action
     upgrade needs a network lookup of the SHA by whoever does it.
   - `b` Pin only. The gate is less noisy, but bumps cannot be reviewed from the diff alone.
+  **Recorded selection:** `a`, require the `# vX.Y.Z` comment - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-3 - How the pins and the gate land without turning `main` red.**
   - `a` **One PR, founder-pushed (rec).** The workflow edits make it founder-push only
     anyway, and adding the gate together with the pins means the gate never sees an
@@ -206,6 +208,7 @@ required or not.
     (`it.fails`), then the founder pushes the pins and empties the set. The gate starts
     protecting new files sooner, but it takes two merges and an intermediate state that
     is mostly carve-outs.
+  **Recorded selection:** `a`, one PR, founder-pushed - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-4 - Scope: pin everything, or only the third-party action?** (the issue's own
   alternative)
   - `a` **Pin every ref and gate every file (rec, matches the issue's rec).** This closes
@@ -214,6 +217,7 @@ required or not.
   - `b` Pin only `JamesIves/github-pages-deploy-action`, and make the gate reject tag refs
     only for owners outside `actions/*`. This costs less to maintain, but the jobs on
     `ci.yml`'s workflow-level `contents: write` token still run moveable first-party tags.
+  **Recorded selection:** `a`, pin every ref and gate every file - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-5 - File the two out-of-scope items as issues?** These are Dependabot for
   `github-actions`, and job-scoped `permissions` in `ci.yml`.
   - `a` **File both as separate issues (rec).** Each one would change a decision within 30
@@ -221,3 +225,4 @@ required or not.
     changes how much the third-party pin matters. Cost: two more open issues to triage.
   - `b` Add one dated line each to `docs/backlog.md`. This adds less to the queue, but
     neither item gets a tracker.
+  **Recorded selection:** `a`, file both as separate issues - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.

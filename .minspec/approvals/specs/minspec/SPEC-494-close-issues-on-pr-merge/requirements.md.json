@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-494-close-issues-on-pr-merge/requirements.md",
+  "specHash": "7ca3da153e66ccb3d6847a4baa3a7d336e7e071db10262e2fd8bc8bc7f64205a",
+  "approvedAt": "2026-12-07T01:58:24.617Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-494-1204",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4301#issuecomment-7469221553"
+}

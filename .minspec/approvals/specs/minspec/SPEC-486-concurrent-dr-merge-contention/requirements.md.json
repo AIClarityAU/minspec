@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-486-concurrent-dr-merge-contention/requirements.md",
+  "specHash": "bcf8b08fd20a3ffdbea849f0240d35c749e56583c1f21dcedb0fd0eeb8341c52",
+  "approvedAt": "2026-12-07T01:58:04.890Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-486-1204",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4300#issuecomment-7468992413"
+}

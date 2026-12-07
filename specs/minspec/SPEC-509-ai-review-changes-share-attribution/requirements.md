@@ -194,20 +194,24 @@ All are untested. The first four are from the issue; the rest were added while r
     than a sample; Plan states the estimate as a share of the weekly budget.
   - (b) The issue's wording: same-size sets, so all earlier ones and an equal random draw from
     later. Cheaper, but adds sampling noise to counts that are already small.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-2 Who sorts the code-finding verdicts?**
   - (a) **(rec)** A script assigns the non-code buckets; one agent assigns code buckets, quoting
     the finding it relied on, and a second independent agent re-sorts a fifth of them to
     measure agreement. Cost: `false-finding` and `defect-in-change` stay model judgements.
   - (b) You read them. Most reliable, and about 90 pull requests of your time (against tenet 1).
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-3 When is "it is the mix of work" enough to close?**
   - (a) **(rec)** When re-weighting to the earlier mix removes at least two thirds of the rise.
     Cost: up to a third of the rise can be closed unexplained, and the threshold is arbitrary.
   - (b) Only when the re-weighted share is within noise of the earlier one. Stricter, but with
     samples this small, "within noise" is easy to meet for the wrong reason.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-4 May the investigation spend tokens on replays (FR-11)?**
   - (a) **(rec)** Yes, only for a candidate that already accounts for a quarter or more of the
     rise, replaying at most ten cases. Cost: smaller causes stay "not testable".
   - (b) No replays; causes rest on before/after comparison, which has no control group.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Limits
 
