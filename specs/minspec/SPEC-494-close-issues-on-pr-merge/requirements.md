@@ -199,6 +199,8 @@ Fixtures only, no live GitHub. AC-1 is the regression test, written first.
 - (c) Closing keywords only, no check. Cost: smallest build, but leaves the cause in place:
   a pull request can still merge having said nothing.
 
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **DQ-2. Where does it run, and does the check block merges?**
 - (a) **A workflow on merge, catch-up on a daily schedule in the same repository, and the
   FR-1 check made required** **(rec)**. Cost: you must push the workflow files and add the
@@ -208,6 +210,8 @@ Fixtures only, no live GitHub. AC-1 is the regression test, written first.
 - (c) Catch-up in the drain instead of on a schedule. Cost: no catch-up while the drain is
   stopped; gains a trigger independent of Actions.
 
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **DQ-3. How are superseded and duplicate issues declared?**
 - (a) **Body lines in the superseding pull request, as in Terms (FR-5)** **(rec)**. Cost: a
   duplicate with no pull request behind it is not covered and stays a manual close.
@@ -215,11 +219,15 @@ Fixtures only, no live GitHub. AC-1 is the regression test, written first.
   parser and trigger, and anyone who can label can cause a close.
 - (c) Leave them out of this spec and file an issue. Cost: part of #847 stays unmet.
 
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **DQ-4. Mass-close limit per pull request?**
 - (a) **5** **(rec)**. Cost: a large legitimate clean-up pull request fails and must be
   closed by hand. The number is a judgement, not measured.
 - (b) 1. Cost: bundled fixes hit it.
 - (c) No limit. Cost: #847 asks for protection against a mis-parse mass-closing.
+
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 **DQ-5. What happens to the drain reconciler's branch-name closing?**
 - (a) **Remove its close arm once the catch-up pass ships; keep its stripping of a false
@@ -227,6 +235,8 @@ Fixtures only, no live GitHub. AC-1 is the regression test, written first.
   closed automatically; it shows in the FR-9 report instead.
 - (b) Keep it as a fallback. Cost: it closes on weaker evidence than FR-3, so two rules
   disagree.
+
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Out of scope
 
