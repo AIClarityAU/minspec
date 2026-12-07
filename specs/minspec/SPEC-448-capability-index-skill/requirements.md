@@ -1,7 +1,7 @@
 ---
 id: SPEC-448
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-003  # SDD Core Methodology - the harness MinSpec writes is how the model finds the methodology's tools; this makes the rest of the roster findable the same way
@@ -17,7 +17,7 @@ implements: [packages/shared/src/capability-index.ts, packages/shared/tests/capa
 # gains one UserPromptSubmit entry, written by DR-073's additive merge.
 affects: [packages/shared/src/index.ts, .claude/settings.json]
 phases:
-  specify: in-progress
+  specify: done
 ---
 
 # SPEC-448: A capability index the model reads on demand - the whole skill and agent roster is findable without loading it, and nothing is hidden from the model
