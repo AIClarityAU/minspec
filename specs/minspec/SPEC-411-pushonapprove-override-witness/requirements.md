@@ -80,11 +80,11 @@ if it reappears. It protects nothing else:
   folder, or Settings Sync pushing a workspace-scoped value through a different surface the
   text-diff assertion does not read.
 - **Nothing in the runtime code path even looks.** `pushOnApproveMode()`
-  ([`commit-on-approve.ts:303-306`](../../../packages/minspec/src/commands/commit-on-approve.ts#L303-L306))
+  ([`commit-on-approve.ts:357-360`](../../../packages/minspec/src/commands/commit-on-approve.ts#L357-L360))
   calls `vscode.workspace.getConfiguration('minspec').get('pushOnApprove', 'prompt')` —
   the **merged, effective** value, with no visibility into whether a workspace scope is
   shadowing a user scope. `effectivePushOnApproveMode()`
-  ([`commit-on-approve.ts:432-449`](../../../packages/minspec/src/commands/commit-on-approve.ts#L432-L449))
+  ([`commit-on-approve.ts:566-576`](../../../packages/minspec/src/commands/commit-on-approve.ts#L566-L576))
   layers `.minspec/preferences.json` on top but never calls VS Code's
   `WorkspaceConfiguration.inspect()`, the one API that can even distinguish
   "`workspaceValue` is set" from "the effective value happens to match the default." A
