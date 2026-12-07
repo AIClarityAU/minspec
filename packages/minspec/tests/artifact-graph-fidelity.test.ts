@@ -274,6 +274,31 @@ describe('INV-FIDELITY: buildArtifactGraph maps the workspace exactly', () => {
     expect(byId['SPEC-002'].goalRank).toBeUndefined(); // no goal ref
   });
 
+  it('reads quoted flow-sequence edge items like unquoted ones, so they resolve (#4226)', () => {
+    write('specs/p/a/requirements.md', specFile({ id: 'SPEC-001', tier: 'T3', status: 'specifying', phases: SPECIFY_DONE }));
+    write('specs/p/b/requirements.md', specFile({ id: 'SPEC-002', tier: 'T3', status: 'specifying', phases: SPECIFY_DONE }));
+    write(
+      'specs/p/c/requirements.md',
+      specFile({
+        id: 'SPEC-003',
+        tier: 'T3',
+        status: 'specifying',
+        phases: SPECIFY_DONE,
+        dependsOn: ['"SPEC-001"', "'SPEC-002'"],
+        relatesTo: ['" SPEC-001 "', '""'],
+      }),
+    );
+
+    const g = buildArtifactGraph(root);
+
+    expect(g.edges).toEqual([
+      { kind: 'depends_on', from: 'SPEC-003', to: 'SPEC-001' },
+      { kind: 'depends_on', from: 'SPEC-003', to: 'SPEC-002' },
+      { kind: 'relates_to', from: 'SPEC-003', to: 'SPEC-001' },
+    ]);
+    expect(resolveCorruption(g).filter((n) => n.rule.startsWith('dangling.'))).toEqual([]);
+  });
+
   it('parses depends_on / relates_to edges as faithful pass-through', () => {
     const g = buildArtifactGraph(root);
     expect(g.edges).toContainEqual({ kind: 'depends_on', from: 'SPEC-001', to: 'SPEC-002' });
