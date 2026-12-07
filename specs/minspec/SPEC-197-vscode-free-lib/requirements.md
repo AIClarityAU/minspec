@@ -241,6 +241,8 @@ central trap in this change, and FR-8 closes it.
 - Option C - one `host` file per shell inside `lib/host/` excluded by glob. Rejected: an
   exemption inside `lib` is the standing carve-out DR-064 §2 refused for FR-1.
 
+**Recorded selection:** Option A - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 ### DQ-2 - Where does a tracker's cache live?
 
 - **Option A (rec) - in the host shell.** The pure core is a set of functions over plain
@@ -253,6 +255,8 @@ central trap in this change, and FR-8 closes it.
   `lib/` that only an editor ever writes, which is the coupling this spec removes, in
   another form.
 
+**Recorded selection:** Option A - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 ### DQ-3 - May a pure core use `import type ... from 'vscode'`?
 
 - **Option A (rec) - no, use local structural types (FR-7).** A core that names
@@ -262,6 +266,8 @@ central trap in this change, and FR-8 closes it.
 - Option B - yes, the rule already allows it. *Cost:* the cores stay editor-typed; moving
   them to `packages/shared` later (DR-014, #54) needs a second pass.
 
+**Recorded selection:** Option A - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 ### DQ-4 - After the flip, one rule entry or two? (FR-10)
 
 - **Option A (rec) - keep two entries**, both at `error`. *Cost:* the synthetic plugin key
@@ -270,6 +276,8 @@ central trap in this change, and FR-8 closes it.
 - Option B - merge into one. *Cost:* `allowTypeImports` differs between FR-1 (`false`) and
   FR-3 (`true`), so a merge needs two pattern entries inside one rule anyway, and the
   regression test for "both diagnostics fire" must be rewritten.
+
+**Recorded selection:** Option A - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Out of Scope
 
