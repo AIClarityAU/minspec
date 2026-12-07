@@ -112,10 +112,14 @@ canonical spec hash or approval semantics beyond what Decision 3 settles; new de
   in spirit.
 - C: command-only, never offered automatically. Cost: low discoverability, weak conformity win.
 
+**Recorded selection:** A, keyword/structure signal - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **Decision 2 - validation strictness.**
 - **(rec) A: warnings; "referenced" = a link from `requirements.md`/`design.md`;
   `data-model.md` must mention the owning spec id.** Cost: warnings can be ignored.
 - B: errors for present-but-invalid. Cost: a half-written draft blocks commit.
+
+**Recorded selection:** A, warnings; "referenced" = a link from `requirements.md`/`design.md`; `data-model.md` must mention the owning spec id - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 **Decision 3 - do the artifacts join the approval hash?**
 - **(rec) A: no.** They are supporting material; approvals and `specHash()` stay on the spec
@@ -124,11 +128,13 @@ canonical spec hash or approval semantics beyond what Decision 3 settles; new de
 - B: yes, hash `contracts/` content. Cost: changes canonicalization for every spec's tooling and
   stales approvals on any contract edit; a larger, breaking change outside bucket A.
 
+**Recorded selection:** A, no; the artifacts do not join the approval hash - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **Decision 4 - ownership model.** `contracts/` files could be listed in `implements:` (SPEC-038
 ownership). **(rec) A: allowed but not required.** Cost: no enforcement that contracts are
 owned. B: forbidden. Cost: contradicts CDD use.
 
-Recorded selection: none yet; Clarify is open and `phases.clarify` stays `pending`.
+**Recorded selection:** A, `contracts/` files allowed but not required in `implements:` - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Open items for Plan (not decisions)
 

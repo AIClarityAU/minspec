@@ -416,6 +416,8 @@ This is the decision DR-101 records. Accepting DR-101 answers it.
   declared, which is the engine inferring weight, and DR-019 section 3 forbids that. Not
   recommended under any reading.
 
+**Recorded selection:** Option A - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 ### DQ-2 - Where does the term sit among the existing ones?
 
 - **Option A - last, immediately before the artifact id (rec).** It only ever replaces the

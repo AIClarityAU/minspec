@@ -138,19 +138,23 @@ Each new refusal test must be shown failing without its change.
    - (a) **Closing reference or keyword only (rec).** Cost: such a duplicate is missed.
    - (b) Also match open PRs by branch name. Cost: spec, docs and partial-work branches would
      block the build. Whether #707 carried a closing reference is **unverified**.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 2. **Label after a publish-time hold.**
    - (a) **Add `needs-human-review` (rec):** someone must decide whether the unpublished work is
      worth anything. Cost: a manual step for what is usually a plain duplicate.
    - (b) Comment only. Cost: the finished work sits in a local worktree that nobody is asked to
      look at, and the issue has no state label.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 3. **Override for a deliberately competing fix.**
    - (a) **None (rec),** matching today's #3161 gate: close the other PR or remove its closing
      keyword. Cost: no way to run two competing fixes on purpose.
    - (b) An operator-only environment switch, logged when used, not settable from issue text or
      labels. Cost: a bypass that can be left set for a whole drain.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 4. **Is the residual worth building?** The main #726 request, skipping on an open closing PR, is
    already on `main`.
    - (a) **Build all four gaps (rec).** Cost: more `gh` reads per dispatch and a T3 change to
      the dispatcher.
    - (b) Build only gaps 3 and 4 (small) and drop the publish and merged-PR checks. Cost: the
      mid-build race described in #726 can still recur.
+  **Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
