@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-421-no-change-dispatch-terminal-outcome/requirements.md",
+  "specHash": "b18383bf0a88ac8616f3ccce89ed0a64b9d4b0b96385d388891b0cbc47ce5985",
+  "approvedAt": "2026-12-03T21:38:11.805Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-421-1203",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4241#issuecomment-7360126106"
+}
