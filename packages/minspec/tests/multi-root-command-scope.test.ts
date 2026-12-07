@@ -72,7 +72,10 @@ vi.mock('../src/lib/config', async (importOriginal) => ({
   ...(await importOriginal()),
   loadConfig: vi.fn(() => ({})),
 }));
-vi.mock('../src/lib/spec-validator', () => ({
+vi.mock('../src/lib/spec-validator', async (importOriginal) => ({
+  // #1373: spread the real module so a newly added export flows through
+  // instead of leaving this hand-kept mirror stale. spec-validator is pure.
+  ...(await importOriginal<typeof import('../src/lib/spec-validator')>()),
   validateSpec: vi.fn(() => ({
     specId: 'SPEC-042',
     tier: 'T2',
@@ -98,6 +101,9 @@ vi.mock('../src/lib/approval', async (importOriginal) => {
     approveSpec: vi.fn(),
     revokeApproval: vi.fn(() => true),
     getApprovalStatus: vi.fn(() => 'unapproved'),
+    // SPEC-212: validate.ts picks its approval subject from this record first; a
+    // missing export here throws inside the command's try and skips the lookup.
+    getApprovalRecord: vi.fn(() => undefined),
     gitConfigEmail: vi.fn(() => 't@example.com'),
     // DR-056: real pure gate functions ('t@example.com' is a human → passes).
     checkApprover: actual.checkApprover,

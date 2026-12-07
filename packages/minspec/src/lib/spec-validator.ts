@@ -731,6 +731,14 @@ export interface ValidateSpecOptions {
    */
   readonly siblingShardFiles?: readonly ShardIdFile[];
   /**
+   * The spec-set's requirements.md / design.md / tasks.md texts (SPEC-212, #972), read
+   * by `readSpecSetStatusFiles` in spec-layout.ts. When supplied, a sibling whose
+   * literal `status:` lags requirements.md's, or cannot be read, yields a WARNING. Omit
+   * to skip the check entirely: the same no-false-positive pattern as
+   * `siblingShardFiles` (a caller without directory access gets no false warning).
+   */
+  readonly specSetStatusFiles?: readonly SpecSetStatusFile[];
+  /**
    * Repo-relative-path existence check, for `implement.claimed-without-evidence`
    * (#1751). When supplied, a spec's declared `implements:` paths are checked
    * against it once `phases.implement` claims active/finished work; omit it to
@@ -740,6 +748,21 @@ export interface ValidateSpecOptions {
    * false positive from a caller without filesystem access.
    */
   readonly pathExists?: (repoRelativePath: string) => boolean;
+  /**
+   * The spec's task tally (`readSpecTaskTally` in artifact-graph.ts, the same reader
+   * the signpost's implement hole uses), for the implement close-out rules (#1595).
+   * Omit it to skip them: the read is fs work and lives in the caller, the same
+   * no-false-positive contract as `pathExists`.
+   */
+  readonly taskTally?: CloseoutTaskTally;
+}
+
+/** What the close-out rules need from a task tally (#1595). */
+export interface CloseoutTaskTally {
+  readonly total: number;
+  readonly remaining: number;
+  /** A fence open at EOF swallowed the rest of the list, so its count is not known. */
+  readonly unterminatedFence?: boolean;
 }
 
 // ─── Spec→code ownership (SPEC-038 / #460) ───────────────────────────────────
@@ -1102,6 +1125,75 @@ export function validateImplementEvidence(
 }
 
 /**
+ * Which close-out state a spec is in (#1595), or undefined for neither. Shared by the
+ * validator rules below and by the close-out producer (`scripts/lib/close-finished-specs.ts`),
+ * so the gate and the writer cannot disagree about what "finished" means.
+ *
+ *  - `finished`: `phases.implement` is `in-progress`, the task list has items and every one
+ *    is ticked, and the code it owns is on disk: every well-shaped `implements:` path exists,
+ *    or the spec declares `implements: none`. A spec that declares no `implements:` at all is
+ *    never finished: nothing ties its ticks to code.
+ *  - `phantom`: `phases.implement` is `in-progress`, the list has items and NONE is ticked,
+ *    and the spec declares code paths that all exist. That is SPEC-038's shape in #1595:
+ *    the build merged, nothing ticked a box, and the signpost pointed at finished work.
+ *
+ * Silent (undefined) when the count is not knowledge: no tally, an empty list, or an
+ * unterminated fence. Silent when an approval verdict is supplied and is not `approved`:
+ * closing such a spec would not derive `done` (`deriveStatus`, INV-1).
+ */
+export function implementCloseoutKind(
+  spec: ParsedSpec,
+  taskTally: CloseoutTaskTally | undefined,
+  pathExists: ((repoRelativePath: string) => boolean) | undefined,
+  approvalState?: ApprovalStatus,
+): 'finished' | 'phantom' | undefined {
+  if (!taskTally || !pathExists) return undefined;
+  if (!isPrimarySpec((spec.frontmatter.type ?? '').toLowerCase())) return undefined;
+  if (spec.frontmatter.phases.implement !== 'in-progress') return undefined;
+  if (approvalState !== undefined && approvalState !== 'approved') return undefined;
+  if (taskTally.total === 0 || taskTally.unterminatedFence) return undefined;
+
+  const implTokens = fmListField(spec.raw, 'implements');
+  const isNoneEscape = implTokens.length === 1 && implTokens[0].toLowerCase() === 'none';
+  const codeTokens = implTokens.filter(isValidOwnedPath);
+  const codeOnDisk = codeTokens.length > 0 && codeTokens.every((t) => pathExists(t));
+
+  if (taskTally.remaining === 0 && (isNoneEscape || codeOnDisk)) return 'finished';
+  if (taskTally.remaining === taskTally.total && codeOnDisk) return 'phantom';
+  return undefined;
+}
+
+/**
+ * `implement.finished-not-closed` and `implement.phantom-hole` (#1595) - the terminal
+ * half of the lifecycle that no rule checked. `validateImplementEvidence` asks whether a
+ * spec claiming implementation owns real files; nothing asked whether a spec whose build
+ * has landed was ever closed. Severity from `config.implementCloseout` (`warn` default).
+ */
+export function validateImplementCloseout(
+  spec: ParsedSpec,
+  config: MinspecConfig,
+  options: Pick<ValidateSpecOptions, 'taskTally' | 'pathExists' | 'approvalState'> = {},
+): ValidationViolation[] {
+  const kind = implementCloseoutKind(spec, options.taskTally, options.pathExists, options.approvalState);
+  if (!kind) return [];
+  const severity = config.implementCloseout === 'error' ? 'error' : 'warning';
+  if (kind === 'finished') {
+    return [{
+      rule: 'implement.finished-not-closed',
+      severity,
+      message: `Every task is ticked and the declared code is on disk, but phases.implement is still in-progress (${options.taskTally?.total} of ${options.taskTally?.total} tasks done).`,
+      fixHint: 'Close the implement phase: set phases.implement to done and status to the value it then derives (done), on this file and on each sibling that mirrors them. The drain\'s close-out step (scripts/lib/close-finished-specs.ts) does this as minspec-sdd[bot] with the commit that ticked the last task cited as evidence (#1595).',
+    }];
+  }
+  return [{
+    rule: 'implement.phantom-hole',
+    severity,
+    message: `Every declared implements: path is on disk, but none of the ${options.taskTally?.total} tasks is ticked: the signpost will point at this spec as unstarted work.`,
+    fixHint: 'Check each task against the merged code and tick the ones that landed (cite the pull request), or untick nothing and move phases.implement back if the code is not this spec\'s build. Ticks are never written by a machine without per-task evidence (#1595).',
+  }];
+}
+
+/**
  * Errors that approving this spec would NEWLY introduce (#1317).
  *
  * Approval does not merely record a signature — it ADVANCES the spec's phase map
@@ -1128,6 +1220,29 @@ export function violationsIntroducedByApproval(
   config: MinspecConfig,
   options: ValidateSpecOptions = {},
 ): ValidationViolation[] {
+  return violationsIntroducedByPhases(
+    spec,
+    config,
+    // Spread the original first so every required `Phase` key is present:
+    // `phasesForApproval` returns the open-ended `PhaseState`, while frontmatter
+    // requires the complete `Record<Phase, PhaseStatus>`.
+    { ...spec.frontmatter.phases, ...phasesForApproval(spec.frontmatter.phases) },
+    options,
+  );
+}
+
+/**
+ * Generalisation of {@link violationsIntroducedByApproval} to ANY phase-map move (#1380):
+ * the errors `newPhases` introduces that `spec` does not already carry. Every writer of
+ * the phase map (approval, `transitionPhase`, a future queue consumer) asks this same
+ * question, so the answer lives in one place.
+ */
+export function violationsIntroducedByPhases(
+  spec: ParsedSpec,
+  config: MinspecConfig,
+  newPhases: ParsedSpec['frontmatter']['phases'],
+  options: ValidateSpecOptions = {},
+): ValidationViolation[] {
   // Identity includes the message: two instances of the same rule (e.g. two bad
   // paths) are distinct findings, and collapsing them by rule alone would let a
   // newly-introduced one hide behind a pre-existing one.
@@ -1144,10 +1259,7 @@ export function violationsIntroducedByApproval(
     ...spec,
     frontmatter: {
       ...spec.frontmatter,
-      // Spread the original first so every required `Phase` key is present:
-      // `phasesForApproval` returns the open-ended `PhaseState`, while frontmatter
-      // requires the complete `Record<Phase, PhaseStatus>`.
-      phases: { ...spec.frontmatter.phases, ...phasesForApproval(spec.frontmatter.phases) },
+      phases: newPhases,
     },
   };
 
@@ -1165,6 +1277,7 @@ export function validateSpec(
     explicitTerminal,
     knownArtifactRefs,
     siblingShardFiles,
+    specSetStatusFiles,
   } = options;
   const tier = spec.frontmatter.tier;
   const raw = spec.raw;
@@ -1180,6 +1293,8 @@ export function validateSpec(
   // Implement-phase evidence (#1751) — the opposite direction from ownership:
   // does a spec CLAIMING implement progress/completion actually own real files?
   violations.push(...validateImplementEvidence(spec, config, options.pathExists));
+  // Implement close-out (#1595): a spec whose build has landed but was never closed.
+  violations.push(...validateImplementCloseout(spec, config, options));
 
   // 0. Epic reference (soft — warnings only, DR-013 FR-9). Two failure modes,
   //    both leave the spec stranded under "(no epic)":
@@ -1335,6 +1450,13 @@ export function validateSpec(
     violations.push(...validateShardIdConsistency(siblingShardFiles).violations);
   }
 
+  // 5b. Spec-set literal status agreement (SPEC-212 / #972). WARNING only (DQ-3): a
+  //     design.md / tasks.md whose literal `status:` lags requirements.md's, or cannot
+  //     be read. Never changes `complete`.
+  if (specSetStatusFiles) {
+    violations.push(...validateSpecSetStatusAgreement(specSetStatusFiles).violations);
+  }
+
   const complete = !violations.some((v) => v.severity === 'error');
 
   return {
@@ -1478,7 +1600,7 @@ function cap(s: string): string {
 // reads DERIVED status (deriveStatus), never the literal `status:` line, so a stale
 // mirror can never produce a false monotonicity warning.
 //
-// Lifecycle order (the comparison): new < specifying < implementing < done. The
+// Lifecycle order (the comparison): new < specifying < planning < implementing < done. The
 // explicit terminals (archived / a future superseded) are NOT ranked here — they
 // are human acts orthogonal to the in-progress lane (INV-6), so an artifact in an
 // explicit terminal is excluded from the comparison rather than forced into the
@@ -1580,6 +1702,148 @@ export function validateStatusMonotonicity(
   }
 
   return { notSplitLayout: false, violations };
+}
+
+// ─── Spec-set literal status agreement (SPEC-212 / #972) ──────────────────────
+//
+// Inside one `SPEC-NNN-*/` spec-set, `status:` is authored per file, and the approve
+// command writes the new status to requirements.md only. Siblings keep whatever they
+// were drafted with, so every approval opens a gap and "may work proceed?" depends on
+// which file the reader opens. This rule flags a design.md / tasks.md whose LITERAL
+// status ranks strictly below requirements.md's.
+//
+// Two models of "status" sit next to each other here and must not be conflated (FR-5):
+//  - THIS rule (`status.spec-set.lag`) compares one file's LITERAL `status:` line with a
+//    sibling's literal line: the signpost a reader actually sees. Direction: sibling
+//    behind parent, the shape every approval creates.
+//  - `status.cross-artifact.regression` (#277, `validateStatusMonotonicity` above)
+//    compares DERIVED status (`deriveStatus`), and runs the opposite direction: parent
+//    behind child. A stale literal is invisible to it by design.
+//  - `status.mirror-drift` (`validateSpec`, SPEC-022 / SPEC-059) compares ONE file's
+//    literal line with that same file's own derivation, never with a sibling.
+//
+// The literal line is read raw (`rawFrontmatterField`), never through `parseSpec`,
+// because the parser coerces an absent or unknown status to `new`, which would make a
+// missing witness indistinguishable from a real `new` (SPEC-212 design.md, D2). A file
+// whose status cannot be read is reported as `status.spec-set.unreadable`, never skipped
+// (invariant 2: a missing witness fails visibly).
+//
+// Severity is WARNING for both ids (DQ-3): approving requirements.md legitimately opens
+// the lag until the siblings are bumped, so an error would red-gate every approval.
+// A sibling AHEAD of requirements.md passes (DQ-2), as does a terminal sibling under a
+// ranked requirements.md (D5). A terminal requirements.md (archived / superseded)
+// requires each sibling to carry the same terminal (FR-2).
+
+/** The files of a spec-set this rule reads, in report order (FR-1). */
+export const SPEC_SET_STATUS_FILE_NAMES = ['requirements.md', 'design.md', 'tasks.md'] as const;
+
+/** One file of a `SPEC-NNN-*` directory set, as read from disk (FR-1). */
+export interface SpecSetStatusFile {
+  /** Basename: 'requirements.md' | 'design.md' | 'tasks.md'. */
+  readonly fileName: string;
+  /** The file's text after prepareText (LF), or undefined when the read failed. */
+  readonly raw: string | undefined;
+  /** The read error's message, when raw is undefined. */
+  readonly readError?: string;
+}
+
+export interface SpecSetStatusResult {
+  /** true when the set has no requirements.md (FR-1): nothing is asserted. */
+  readonly notApplicable: boolean;
+  /** Always severity 'warning' (DQ-3). Empty when the set agrees. */
+  readonly violations: ValidationViolation[];
+}
+
+type LiteralStatus =
+  | { readonly kind: 'ok'; readonly status: SpecStatus }
+  | { readonly kind: 'unreadable'; readonly reason: string };
+
+/** Read one file's literal top-level `status:` value, or why it cannot be read. */
+function literalStatusOf(f: SpecSetStatusFile): LiteralStatus {
+  if (f.raw === undefined) {
+    return { kind: 'unreadable', reason: `the file could not be read (${f.readError ?? 'unknown error'})` };
+  }
+  if (!FRONTMATTER_BLOCK_RE.test(f.raw)) {
+    return { kind: 'unreadable', reason: 'it has no frontmatter block' };
+  }
+  const value = rawFrontmatterField(f.raw, 'status');
+  if (value === undefined) {
+    return { kind: 'unreadable', reason: 'its frontmatter has no "status:" line' };
+  }
+  if (!SPEC_STATUS_SET.has(value)) {
+    return { kind: 'unreadable', reason: `its "status:" value "${value}" is not a known status (${SPEC_STATUSES.join(', ')})` };
+  }
+  return { kind: 'ok', status: value as SpecStatus };
+}
+
+function unreadableViolation(fileName: string, reason: string): ValidationViolation {
+  return {
+    rule: 'status.spec-set.unreadable',
+    severity: 'warning',
+    message: `Cannot read ${fileName}'s status: ${reason}, so its agreement with the rest of the spec-set is unknown.`,
+    fixHint: `Give ${fileName} a frontmatter "status:" line with one of: ${SPEC_STATUSES.join(', ')}. Status is excluded from the approval hash, so this edit never voids an approval.`,
+  };
+}
+
+/**
+ * Validate that a `SPEC-NNN-*` spec-set's design.md and tasks.md do not carry a
+ * LITERAL `status:` behind requirements.md's (SPEC-212). Pure: no filesystem, no clock;
+ * `readSpecSetStatusFiles` (spec-layout.ts) assembles the input from disk.
+ *
+ * - No requirements.md entry → `notApplicable: true`, no violations (FR-1).
+ * - An unreadable status (failed read, no frontmatter, no `status:` line, unknown value)
+ *   → one `status.spec-set.unreadable` warning naming the file (FR-3). An unreadable
+ *   requirements.md leaves nothing to compare, so no lag is reported for any sibling.
+ * - Ranked requirements.md: a sibling ranked strictly lower → `status.spec-set.lag`
+ *   (FR-2). Ahead (DQ-2) or terminal (D5) passes.
+ * - Terminal requirements.md: a sibling whose status differs → `status.spec-set.lag`.
+ *
+ * See the section comment for how this differs from `status.cross-artifact.regression`
+ * and `status.mirror-drift`.
+ */
+export function validateSpecSetStatusAgreement(
+  files: readonly SpecSetStatusFile[],
+): SpecSetStatusResult {
+  const known = new Set<string>(SPEC_SET_STATUS_FILE_NAMES);
+  const setFiles = files.filter((f) => known.has(f.fileName));
+  const parent = setFiles.find((f) => f.fileName === 'requirements.md');
+  if (!parent) return { notApplicable: true, violations: [] };
+
+  const violations: ValidationViolation[] = [];
+  const parentStatus = literalStatusOf(parent);
+  if (parentStatus.kind === 'unreadable') {
+    violations.push(unreadableViolation(parent.fileName, parentStatus.reason));
+    return { notApplicable: false, violations };
+  }
+  const want = parentStatus.status;
+  const parentRank = LIFECYCLE_RANK[want];
+
+  for (const name of SPEC_SET_STATUS_FILE_NAMES) {
+    if (name === 'requirements.md') continue;
+    for (const sibling of setFiles.filter((f) => f.fileName === name)) {
+      const s = literalStatusOf(sibling);
+      if (s.kind === 'unreadable') {
+        violations.push(unreadableViolation(sibling.fileName, s.reason));
+        continue;
+      }
+      let lags: boolean;
+      if (parentRank === undefined) {
+        lags = s.status !== want; // terminal requirements.md: siblings carry the same terminal
+      } else {
+        const rank = LIFECYCLE_RANK[s.status];
+        lags = rank !== undefined && rank < parentRank; // ahead (DQ-2) or terminal (D5) passes
+      }
+      if (!lags) continue;
+      violations.push({
+        rule: 'status.spec-set.lag',
+        severity: 'warning',
+        message: `${sibling.fileName} says "status: ${s.status}" but requirements.md says "status: ${want}"; the spec-set gives two answers to "may work proceed?".`,
+        fixHint: `Set ${sibling.fileName}'s "status:" to "${want}" to match requirements.md. Status is excluded from the approval hash, so this edit never voids an approval. (DQ-1 recorded option A: every file keeps status; removing it from siblings is a separate spec.)`,
+      });
+    }
+  }
+
+  return { notApplicable: false, violations };
 }
 
 // ─── Shard id consistency (#439) ──────────────────────────────────────────────

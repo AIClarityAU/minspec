@@ -107,10 +107,17 @@ function frontmatterBlock(content: string): string {
   return m ? m[1] : '';
 }
 
+/** Drop one MATCHED pair of surrounding quotes; a lone quote stays, so it still dangles. */
+function unquote(item: string): string {
+  return item.replace(/^(["'])(.*)\1$/, '$2').trim();
+}
+
 /**
  * Parse a `kind: [A, B, C]` inline-array frontmatter line into `Edge[]` from
  * `fromId`. The value may carry a trailing inline `# comment` after the `]`,
  * which is dropped (the regex stops at the first `]`). Empty/absent ⇒ no edges.
+ * Items may be quoted: YAML reads `["SPEC-1"]` and `[SPEC-1]` as the same list,
+ * so the quotes are never part of the ref (#4226).
  */
 function parseEdgeArray(fmBlock: string, kind: EdgeKind, fromId: string): Edge[] {
   const re = new RegExp(`^${kind}:[ \\t]*\\[([^\\]]*)\\]`, 'm');
@@ -118,7 +125,7 @@ function parseEdgeArray(fmBlock: string, kind: EdgeKind, fromId: string): Edge[]
   if (!m) return [];
   return m[1]
     .split(',')
-    .map((s) => s.trim())
+    .map((s) => unquote(s.trim()))
     .filter((s) => s.length > 0)
     .map((to) => ({ kind, from: fromId, to }));
 }
@@ -337,7 +344,7 @@ function taskItemText(raw: string, softWrapped = false): string {
 }
 
 /** Tally of open/total task items, plus the first open item's text. */
-interface TaskTally {
+export interface TaskTally {
   total: number;
   remaining: number;
   nextItem?: string;
@@ -349,7 +356,7 @@ interface TaskTally {
  * Count checkbox lines in a markdown body, ignoring fenced code blocks.
  * Checkbox-shaped lines inside a fence are documentation examples, not work.
  */
-function tallyTaskLines(body: string): TaskTally {
+export function tallyTaskLines(body: string): TaskTally {
   const lines = body.split('\n');
   let fence: string | undefined; // the OPEN fence's marker, or undefined
   const tally: TaskTally = { total: 0, remaining: 0 };
@@ -389,23 +396,17 @@ function tallyTaskLines(body: string): TaskTally {
 }
 
 /**
- * The spec's implement-phase hole, or `undefined` when there is none.
- *
- * Reads BOTH layouts MinSpec supports, because the extension ships into repos
- * this monorepo's own conventions do not describe (constitution invariant 3):
- *   - SPLIT layout — a sibling `tasks.md` next to the canonical spec file.
- *   - SINGLE-FILE layout — a `## Tasks` / `## Implement` section in the spec
- *     itself, already parsed into `phaseSections` by `parseSpec`.
- * Split wins when both exist; the sections are the fallback, so a single-file
- * spec is never mislabelled as having no task list at all.
- *
- * An unreadable `tasks.md` degrades to `missing-tasks` rather than throwing
- * (INV-DEGRADE): the human is still pointed at the right spec.
+ * The spec's task tally, from whichever layout carries its checkboxes: a sibling
+ * `tasks.md` this spec owns (split layout) or its own `## Tasks` / `## Implement`
+ * sections (single-file layout). The ONE reader of a spec's task progress: the
+ * signpost's implement hole and the close-out gate (`implement.finished-not-closed` /
+ * `implement.phantom-hole`, #1595) both call it, so the two cannot disagree on
+ * what a ticked task is. Never throws; an unreadable `tasks.md` reads as no list.
  */
-function readImplementHole(disc: DiscoveredSpecFile): ImplementHole | undefined {
+export function readSpecTaskTally(filePath: string, parsed: ParsedSpec): TaskTally {
   let tally: TaskTally = { total: 0, remaining: 0 };
 
-  const tasksPath = path.join(path.dirname(disc.filePath), 'tasks.md');
+  const tasksPath = path.join(path.dirname(filePath), 'tasks.md');
   let splitBody: string | undefined;
   try {
     if (fs.existsSync(tasksPath)) {
@@ -418,7 +419,7 @@ function readImplementHole(disc: DiscoveredSpecFile): ImplementHole | undefined 
       // no id at all is still accepted, since the scaffolder's output and older
       // hand-written lists predate the convention.
       const owner = /^id:[ \t]*(\S+)/m.exec(frontmatterBlock(raw))?.[1];
-      if (owner === undefined || owner === disc.parsed.frontmatter.id) splitBody = raw;
+      if (owner === undefined || owner === parsed.frontmatter.id) splitBody = raw;
     }
   } catch {
     /* unreadable — fall through to the single-file sections, then missing-tasks */
@@ -429,7 +430,7 @@ function readImplementHole(disc: DiscoveredSpecFile): ImplementHole | undefined 
   } else {
     // Single-file layout: whichever phase section carries the checkboxes.
     for (const phase of ['tasks', 'implement'] as const) {
-      const body = disc.parsed.phaseSections[phase]?.body;
+      const body = parsed.phaseSections[phase]?.body;
       if (body === undefined) continue;
       const t = tallyTaskLines(body);
       tally = {
@@ -444,6 +445,25 @@ function readImplementHole(disc: DiscoveredSpecFile): ImplementHole | undefined 
       };
     }
   }
+  return tally;
+}
+
+/**
+ * The spec's implement-phase hole, or `undefined` when there is none.
+ *
+ * Reads BOTH layouts MinSpec supports, because the extension ships into repos
+ * this monorepo's own conventions do not describe (constitution invariant 3):
+ *   - SPLIT layout — a sibling `tasks.md` next to the canonical spec file.
+ *   - SINGLE-FILE layout — a `## Tasks` / `## Implement` section in the spec
+ *     itself, already parsed into `phaseSections` by `parseSpec`.
+ * Split wins when both exist; the sections are the fallback, so a single-file
+ * spec is never mislabelled as having no task list at all.
+ *
+ * An unreadable `tasks.md` degrades to `missing-tasks` rather than throwing
+ * (INV-DEGRADE): the human is still pointed at the right spec.
+ */
+function readImplementHole(disc: DiscoveredSpecFile): ImplementHole | undefined {
+  const tally = readSpecTaskTally(disc.filePath, disc.parsed);
 
   // No task list anywhere — or one with no items in it. Either way the spec is
   // being implemented with nothing tracking that work.
