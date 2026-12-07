@@ -1,7 +1,7 @@
 ---
 id: SPEC-345
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-002  # Signpost Integrity - one added term in the never-wrong signpost's ordering
@@ -17,8 +17,8 @@ implements: [packages/minspec/src/lib/skeleton-marker.ts, packages/minspec/tests
 affects: [packages/shared/src/next-task.ts, packages/minspec/src/lib/artifact-graph.ts, scripts/validate-frontmatter.ts]
 phases:
   specify: done
-  clarify: pending
-  plan: pending
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---
