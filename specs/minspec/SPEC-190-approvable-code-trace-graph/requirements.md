@@ -1,7 +1,7 @@
 ---
 id: SPEC-190
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-002  # Signpost Integrity - a spec that says "built" when the code does not support it is a lying signpost
@@ -20,8 +20,8 @@ implements: [packages/shared/src/trace-graph.ts, packages/shared/tests/trace-gra
 affects: [packages/minspec/src/lib/spec-validator.ts, packages/minspec/src/lib/traceability.ts, packages/minspec/src/views/codelens-provider.ts, packages/minspec/src/extension.ts, packages/minspec/src/commands/validate.ts, packages/shared/src/index.ts, scripts/validate-frontmatter.ts]
 phases:
   specify: done
-  clarify: pending
-  plan: pending
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---

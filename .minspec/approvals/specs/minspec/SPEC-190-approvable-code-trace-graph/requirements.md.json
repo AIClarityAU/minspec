@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-190-approvable-code-trace-graph/requirements.md",
+  "specHash": "a41f0c5ccbe40c22fd7e1e37422c253ef38b94fb458b4b78863c0b2f7343b9ae",
+  "approvedAt": "2026-12-03T21:37:45.139Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-190-1203",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4239#issuecomment-7359286510"
+}
