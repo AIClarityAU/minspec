@@ -1,15 +1,19 @@
 ---
-id: SPEC-439
+id: SPEC-517
 type: requirements
 status: specifying
 tier: T3
 product: minspec
 epic: EPIC-003  # SDD Core Methodology - validator-asymmetry family (soft side) + Tier-1 advisor seam
 aspects: [validate, advisory, project-prefixes, toast, consent, tier-0, tier-1]
+depends_on: ["#679"]  # hard predecessor: .minspec/project-prefixes.md forbids any runtime use of the table until #679's version-aware resolver lands
 relates_to: [DR-053, DR-050, DR-004, "#500", "#614", "#561", "#396", "#679"]
 ---
 
-# SPEC-439: Unknown cross-project prefix advisory
+# SPEC-517: Unknown cross-project prefix advisory
+
+> **On the number.** Drafted under id 439; the spec-id collision gate found that id claimed by
+> open PR #4129 and named SPEC-517 as the next free id across `main` and every open PR.
 
 > **SPECIFICATION ONLY.** Nothing is built by the dispatch that produced this. A human reads
 > it, answers the questions under *Decisions needed (Clarify)*, and approves it through the
@@ -29,14 +33,26 @@ that result.** A corpus artifact citing `ZZ-SPEC-004` for a project missing from
 is silently accepted: the reference is unresolvable and no one is told the table is
 incomplete.
 
+## Predecessor: #679 (hard)
+
+The table this spec reads carries a committed banner (`.minspec/project-prefixes.md`, the
+"v2 is `proposed`, not yet applied" block): *do not wire this table to the resolver yet*.
+The table holds the 3-letter v2 codes, while the shipped `resolveRef` joins with a dash and
+accepts any `[A-Z]{2,5}` prefix, so against this table it would accept the chimera
+`MIN-SPEC-019`, which is in neither grammar. The banner names #679 (update the
+`project-prefix` module to the v2 grammar, with a version-aware gate: dash means a 2-letter
+code, slash means a 3-letter code) as a hard predecessor to **any** runtime use of the
+table. That covers this spec: FR-1..FR-6, FR-10 and FR-12 are not wired or shipped until
+#679 has merged. Writing the spec now is not runtime use; building it is.
+
 ## Scope
 
 In: (a) a non-fatal `validate` warning, (b) a consent-gated toast offering to add a table
 row, (c) an optional offer during `MinSpec: Initialize SDD Structure` to seed rows for
 sibling repos.
-Out: the Tier-0 core (done, #500); within-repo id uniqueness (#396); the v2 `/`-joined
-grammar (`MIN/SP19/FR3`) - emitter and resolver are still v1 dash grammar until #679, and
-this spec detects only what `resolveRef` resolves today (see FR-9).
+Out: the Tier-0 core (done, #500); within-repo id uniqueness (#396); the grammar itself -
+the v2 `/`-joined form (`MIN/SP19/FR3`) and the version-aware gate are #679's, and this spec
+detects only what the post-#679 `resolveRef` resolves (see FR-9).
 
 ## Functional requirements
 
@@ -79,16 +95,25 @@ this spec detects only what `resolveRef` resolves today (see FR-9).
   prefix against the same `[A-Z]{2,5}` shape the parser accepts; is an append that
   preserves the file's existing bytes and line endings (no re-serialising the table); and
   is aborted visibly (error toast, no write) on any failure - never a swallowed error.
-- **FR-9 (grammar boundary).** Detection covers exactly the tokens `resolveRef` handles. Tokens
-  of the DR-053 v2 slash grammar are not detected until #679 widens `resolveRef`; this spec
-  names that dependency rather than re-implementing parsing, so there is one grammar owner.
+- **FR-9 (grammar boundary).** Detection covers exactly the tokens `resolveRef` handles once
+  #679 has merged - both the v1 dash form and the v2 slash form, under #679's version-aware
+  gate, so a chimera such as `MIN-SPEC-019` is classified by that gate and never accepted
+  as a known reference by this detector. This spec does not re-implement parsing and does
+  not ship before #679 (see "Predecessor"), so there is one grammar owner.
 - **FR-10 (init offer).** During `MinSpec: Initialize SDD Structure`, if sibling directories
   at the workspace's parent contain `.minspec/` (the opt-in marker) and have no row in the
   table, offer once to seed them, listing each proposed `prefix | project` for per-row
   confirmation. Declining seeds nothing. Reading sibling directories is a local read only;
   the workspace's own repo is never modified by looking at a sibling, and a sibling is
   never written to.
-- **FR-11 (opt-in boundary).** None of FR-1..FR-10 runs, warns or writes in a repo without
+- **FR-12 (superseded v1 codes are a migration notice, never an "Add row" offer).** DR-053
+  v2 superseded the v1 codes `MS`/`SC`/`SB` (DR-053, "Seed" line). A token whose prefix is
+  one of them gets a warning that it is a v1 reference to migrate to the v2 form, and the
+  FR-5 toast never offers to add a row for it: re-adding a superseded code would undo the
+  migration. The superseded list has one owner, the Tier-0 `project-prefix` module next to
+  the grammar (added there by #679 or, if #679 does not, by this spec); the detector holds
+  no copy.
+- **FR-11 (opt-in boundary).** None of FR-1..FR-10 or FR-12 runs, warns or writes in a repo without
   `.minspec/` (constitution invariant 3).
 
 ## Acceptance criteria
@@ -96,7 +121,7 @@ this spec detects only what `resolveRef` resolves today (see FR-9).
 - **AC-1.** Given a spec containing `ZZ-SPEC-004` and no `ZZ` row, `validate` prints a warning
   that names `ZZ` and `.minspec/project-prefixes.md` and exits 0.
 - **AC-2.** Given the same text inside a fenced block or backticks, no warning.
-- **AC-3.** Given a known prefix (`MIN`, the committed minspec row) and bare local refs (`SPEC-004`, `#500`), no warning.
+- **AC-3.** Given a known prefix in the v2 form (`MIN/SP19`, the committed minspec row) and bare local refs (`SPEC-004`, `#500`), no warning.
 - **AC-4.** Given no table file, zero per-token warnings and exit 0.
 - **AC-5.** Declining the toast writes nothing; accepting writes exactly one appended row and a
   re-run of `validate` no longer warns for that prefix.
@@ -105,6 +130,12 @@ this spec detects only what `resolveRef` resolves today (see FR-9).
 - **AC-7.** With the Tier-1 option off, the prefill equals `suggestPrefixDeterministic` and no
   network call occurs (asserted by a test that fails on any network attempt).
 - **AC-8.** In a directory without `.minspec/`, nothing in this spec activates.
+- **AC-9.** Given `MS-SPEC-019` in running prose, `validate` warns that it is a superseded
+  v1 reference to migrate, and no "Add row" toast is offered for `MS`; the same token inside
+  backticks produces nothing (FR-2, FR-12).
+- **AC-10.** Given the chimera `MIN-SPEC-019` in running prose, the detector does not treat it
+  as a known reference; it reports whatever #679's version-aware gate classifies it as
+  (FR-9).
 
 ## Invariants this must not break
 
