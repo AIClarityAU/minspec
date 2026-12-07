@@ -108,7 +108,11 @@ drain_holder() {
   printf '%s' "$pid"
 }
 
-PRIMARY="${MINSPEC_DRAIN_PRIMARY_ROOT:-$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null || (cd "$SCRIPT_DIR/../.." && pwd))}"
+# The main worktree, resolved the way the drain resolves it (#4221): this script may be
+# run from a linked worktree, and the drain takes what is passed here over its own answer.
+# shellcheck source=scripts/lib/primary-root.sh
+source "${SCRIPT_DIR}/../lib/primary-root.sh"
+PRIMARY="${MINSPEC_DRAIN_PRIMARY_ROOT:-$(resolve_primary_root "$SCRIPT_DIR" || printf '%s' "$PRIMARY_ROOT_UNKNOWN")}"
 
 # run_dir_drain (#3747): refresh the run dir (the drain's own --refresh-run-dir seam) and
 # print its drain-inbox.sh when the run dir sits at the checkout's origin/main. Fails
