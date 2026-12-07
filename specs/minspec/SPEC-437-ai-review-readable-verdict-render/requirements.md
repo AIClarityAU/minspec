@@ -1,7 +1,7 @@
 ---
 id: SPEC-437
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-003  # SDD Core Methodology - review gate output is part of the SDD merge path
@@ -12,9 +12,9 @@ implements_reason: >-
   (+ its test), .github/workflows/ai-review.yml (comment build, ~lines 1023-1040) and
   scripts/dispatch-issue.sh (advisory review_body, ~line 1897). The workflow file is founder-push only.
 phases:
-  specify: in-progress
-  clarify: pending
-  plan: pending
+  specify: done
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---

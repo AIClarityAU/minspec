@@ -118,30 +118,30 @@ Open section 1 as one pull request. It is dormant: grep shows no caller of the n
 
 ## 2 - The seam (second build pull request; makes the lane live)
 
-- [ ] **2.1 `authorType` and author dispatch** (FR-3, FR-7; AC-3, AC-4).
+- [x] **2.1 `authorType` and author dispatch** (FR-3, FR-7; AC-3, AC-4).
   *Files:* `scripts/alta-self-merge.ts`, `delegated-approval-lane-queue.test.ts`.
   *Prerequisites:* section 1 merged. *Test:* `readPrFacts` reads `user.type` when it is a string
   and leaves it `undefined` otherwise; a `Bot`/`minspec-sdd[bot]` pull request reaches the lane;
   a founder pull request and the existing fixture (bot login, no type) reach the old judge with
   identical inputs. `alta-self-merge.test.ts` passes unmodified.
-- [ ] **2.2 Run-level context and the fifth `main` parameter** (FR-2, FR-13; AC-4, AC-10).
+- [x] **2.2 Run-level context and the fifth `main` parameter** (FR-2, FR-13; AC-4, AC-10).
   *Files:* as 2.1. *Prerequisites:* 2.1. *Test:* `main(..., { lane: false })` makes exactly
   today's calls (call-log equality with a run of the same fixture before the change); with the
   lane on: DR-119 `deprecated` merges nothing and exits 0 naming why; unreadable exits 1; tripped
   (share 14%, or two undone) exits 1 and still merges an eligible founder pull request; a founder
   outcome is identical with the lane on, off and tripped.
-- [ ] **2.3 Queue: list, one fetch, object screen, in flight, update** (FR-8, FR-14; D1; AC-5,
+- [x] **2.3 Queue: list, one fetch, object screen, in flight, update** (FR-8, FR-14; D1; AC-5,
   AC-11). *Files:* as 2.1. *Prerequisites:* 2.2. *Test:* every AC-5 case; a non-approval bot pull
   request is dropped by the object screen with no API call; the fetch is one `git` invocation for
   all survivors; call counts: no candidate makes at most 4 calls beyond the lane-off run, one
   judged candidate at most 40 (AC-11), with today's 2-page list.
-- [ ] **2.4 Merge, verify, audit, and the merge race** (FR-10, FR-11, FR-12; R1; AC-7, AC-8).
+- [x] **2.4 Merge, verify, audit, and the merge race** (FR-10, FR-11, FR-12; R1; AC-7, AC-8).
   *Files:* as 2.1. *Prerequisites:* 2.3. *Test:* the merge call carries `sha=` the judged head
   and the trailer; a moved base after judging makes no merge call; a squash with the wrong parent
   or a third path is red and comments naming both shas; a failed audit comment is red; a non-2xx
   merge whose re-read shows this lane's trailer and head is `already-merged`, green, no comment;
   any other non-2xx merge is red.
-- [ ] **2.5 Update, refusal, close and pinned delete, and the update race** (FR-9; R1; AC-6, AC-7).
+- [x] **2.5 Update, refusal, close and pinned delete, and the update race** (FR-9; R1; AC-6, AC-7).
   *Files:* as 2.1. *Prerequisites:* 2.3. *Test:* `update-branch` carries `expected_head_sha`; an
   allowlisted refusal (test-injected list) comments, closes, deletes the branch only when the ref
   still points at the judged head, and takes the next candidate; a ref that moved deletes nothing
@@ -149,19 +149,30 @@ Open section 1 as one pull request. It is dormant: grep shows no caller of the n
   whose re-read shows a new head containing the base is `updated-elsewhere`, green; a conflict is
   skipped by name. Then the AC-7 sweep: a parametrised test fails each lane read and write in turn
   and asserts a non-zero exit and no write after the failure point.
-- [ ] **2.6 Entry point, `--queue` and rehearsal** (FR-16; E1; AC-12).
+- [x] **2.6 Entry point, `--queue` and rehearsal** (FR-16; E1; AC-12).
   *Files:* `scripts/alta-self-merge.ts`, `delegated-approval-lane-entry.test.ts`.
   *Prerequisites:* 2.5. *Test:* run `scripts/alta-self-merge.ts` as a subprocess with a stub `gh`
   executable first on `PATH` that logs its arguments, in a fixture repository as cwd: the
   pull-request list call appears in the log (a dropped `{ lane: true }` fails this). `--queue`
   with no `--merge` against a stub that exits non-zero on any non-GET request: exit 0, `would-*`
   lines printed, zero writes. `main(['--repo', R])` still exits 2.
-- [ ] **2.7 Live rehearsal report** (FR-16; AC-12).
+- [x] **2.7 Live rehearsal report** (FR-16; AC-12).
   *Files:* none committed. *Prerequisites:* 2.6. *Run:* `npx tsx scripts/alta-self-merge.ts
   --repo AIClarityAU/minspec --queue` with the App token, from a checkout at the build's base.
   Paste the outcome lines and the core-call count (rate-limit `remaining` before and after) into
   the build pull request's body, with every difference from the spec's measured table (33 pull
   requests, 2026-11-02) explained by name.
+  *Evidence (run 2026-12-06T23:59:58Z to 2026-12-07T00:00:22Z, App token, branch base 23ffb70a,
+  live base read 1bef0bd6; full report in the build pull request #4332 body):* a `gh` shim that
+  refused any `-X` call logged **21 core calls, 0 writes**, exit 0; core rate limit `remaining`
+  4955 before, 4934 after. Outcome lines: lane `on`, repeat-fix share 0.030; #4262 skipped at
+  item 4 (diff has 4 entries, not the record and its spec); #4032 skipped at item 9 (content pull
+  request #4024 reviewed by the builder App, not the trusted reviewer identity); #4285 (SPEC-475)
+  `would-update`, run stopped at its first actionable candidate (FR-14). Against the 2026-11-02
+  table: only #3085 and #3089 are still open, both dropped at the list screen (`hold:human`,
+  #3089 also `ai-review:changes`), matching the table; every other table entry has closed. Every
+  candidate was behind `main`, so no merge was rehearsed live; the merge path is covered by the
+  2.4 fixtures.
 
 Open section 2 as one pull request, after section 1 merges.
 
