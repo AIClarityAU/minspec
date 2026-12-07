@@ -67,9 +67,13 @@ Two consequences follow, and they pull in opposite directions: reusing `blocked`
 ## Decisions needed (Clarify)
 
 - **DQ-1 Which label/outcome?** (a) **(rec)** Keep `ai-review:blocked` and add a `reason:` with `retryable: no`, so existing consumers (merge gates `delegated-merge.ts:122`, `alta-approval-only.ts:317`) already treat it as not-green; cost: `blocked` now means two things, so the retry workflow and any label reader must also read the marker (a missed consumer would retry forever). (b) New label `ai-review:unavailable`; cleaner meaning, but every label consumer must be found and updated, and a missed one would read the PR as having no block at all, a silent-gate risk.
+  **Recorded selection:** (a), keep `ai-review:blocked` with a `reason:` marker and `retryable: no` - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-2 Mixed panel.** If some voters return verdicts and some are refused: (a) **(rec)** unavailable outranks any `pass` (cannot green with a missing voter) but a real `changes` from a voter that ran still wins, since it is a true finding; cost: the author sees `changes` and may fix code while a voter is still refused. (b) always unavailable until all voters run; hides a real finding.
+  **Recorded selection:** (a), unavailable outranks any `pass`; a real `changes` from a voter that ran still wins - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-3 Remediation hand-off.** (a) **(rec)** human-surface only (`needs-human-review`); cost: no automation shrinks the input. (b) let remediation split/trim the diff; new scope and risks editing the PR without a code reason.
+  **Recorded selection:** (a), human-surface only (`needs-human-review`) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 - **DQ-4 Scope of "refused".** Only too-long input, or any deterministic 4xx refusal? Rec: too-long plus HTTP 400 invalid-request, cost: a broader matcher raises misclassification risk (FR-8 keeps unknowns closed).
+  **Recorded selection:** too-long plus HTTP 400 invalid-request - the option the spec's own text recommends ("Rec: too-long plus HTTP 400 invalid-request"), copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Follow-ups (tracked)
 
