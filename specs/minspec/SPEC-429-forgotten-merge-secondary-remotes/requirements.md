@@ -11,7 +11,6 @@ relates_to: [SPEC-032, SPEC-028, SPEC-024, SPEC-012]  # discovery being extended
 # MinSpec — Forgotten-Merge Discovery: Secondary Remotes & Forks (Requirements)
 
 **Date:** 2026-10-16
-**Status:** Specifying (awaiting human read of the Clarify decisions below)
 **Issue:** [#550](https://github.com/AIClarityAU/minspec/issues/550) — parked from SPEC-028 Clarify OQ-2 (2026-07-06).
 **Extends:** [SPEC-032](../SPEC-032-forgotten-merge-discovery/requirements.md) FR-1 / FR-2 (discovery). SPEC-032 stays the owner of v1 (`origin`-only); this spec is purely additive and changes nothing for a repo with a single remote.
 **Design rests on:** no DR yet; none needed unless Decision D3 is answered "auto-fetch".
