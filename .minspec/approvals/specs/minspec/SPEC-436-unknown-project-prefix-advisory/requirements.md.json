@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-436-unknown-project-prefix-advisory/requirements.md",
+  "specHash": "61e8616425677954df8804214309599a5241ae537aacffd68cfcdce155ea57f2",
+  "approvedAt": "2026-12-03T22:21:56.946Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-436-1203",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4243#issuecomment-7370456998"
+}
