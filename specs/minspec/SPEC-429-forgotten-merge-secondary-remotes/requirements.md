@@ -71,15 +71,23 @@ SPEC-032 FR-1/FR-2 enumerate local branches plus `origin/*` only; Non-Goals excl
 - (b) All configured remotes by default — zero setup, but fetches from every remote someone ever added (including stale personal forks, possibly credentialed), violating the spirit of invariants 1 and 3.
 - (c) Only remotes named `upstream` by convention — fewer surprises, but a naming heuristic that misses real setups.
 
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **D2 — May non-`origin` branches be bulk-merged?**
 - (a) **No — single-merge only** *(recommended)*; reflects that a fork's branch is another party's code with weaker provenance. Cost: slower for a maintainer merging many fork PRs.
 - (b) Yes under the same SPEC-028 gates — consistent, but extends outward-facing bulk action to less-trusted sources without a separate approval.
+
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 **D3 — Fetch trigger.** (The per-remote timeout is already required by FR-2; this decision only chooses the trigger.)
 - (a) **Fetch only the allowlisted remotes when the inbox is opened/refreshed** *(recommended)* — same trigger as v1. Cost: a slow remote slows refresh (mitigate with a per-remote timeout showing stale).
 - (b) Background periodic fetch — fresher, but network activity the user did not trigger; would need a DR and consent UX.
 
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **D4 — PR/CI signals for fork remotes.** Resolved against the remote's own repo URL via the forge (needs credentials/network) or left `unknown` offline? Recommendation: `unknown` unless the user already has forge access configured for SPEC-024 — Cost: fork branches rarely reach `ready`, acceptable given FR-6's fail-safe.
+
+**Recorded selection:** `unknown` unless the user already has forge access configured for SPEC-024 - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Traceability
 
