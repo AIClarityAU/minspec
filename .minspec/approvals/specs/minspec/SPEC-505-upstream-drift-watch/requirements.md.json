@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-505-upstream-drift-watch/requirements.md",
+  "specHash": "79d69f793794c6eecbd89f07c2408262c9de3fb8fb72df0c7d8cb47914f19100",
+  "approvedAt": "2026-12-07T02:33:07.954Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-505-1204",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4303#issuecomment-7469377974"
+}

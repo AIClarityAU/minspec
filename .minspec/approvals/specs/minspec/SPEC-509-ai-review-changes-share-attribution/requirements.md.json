@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-509-ai-review-changes-share-attribution/requirements.md",
+  "specHash": "6314e90069da73b2027e12ea4885b466a3e99222477c1fc3828321e638fb98bf",
+  "approvedAt": "2026-12-07T04:45:35.512Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-509-1204",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4305#issuecomment-7471560029"
+}
