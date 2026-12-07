@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-503-foreign-hooks-preserved/requirements.md",
+  "specHash": "792886c7b179d30b1a934c78826439892a710222987f407cb67fa64f67e65215",
+  "approvedAt": "2026-12-04T01:21:17.932Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:agent/issue-2406",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4281#issuecomment-7396845539"
+}
