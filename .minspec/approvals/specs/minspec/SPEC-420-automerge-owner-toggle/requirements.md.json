@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-420-automerge-owner-toggle/requirements.md",
+  "specHash": "e40ecdc7a45e51b2f054deb403c1ea3dfe8157d7a9245ea580e60054ae034ebe",
+  "approvedAt": "2026-12-06T22:14:06.567Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-420-1203",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4240#issuecomment-7465613054"
+}

@@ -255,6 +255,8 @@ must be agreed with the #366 spec, which pulls the other way.)
   and when both sides change one entry's status, both lines survive. Rule 8 should catch
   that, but the merge itself would *succeed* with a wrong file. Not recommended.
 
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **DQ-2. Replace sequential DR integers with date or content-derived ids** (issue fix
 direction 3)?
 - (a) **No - keep sequential ids, made safe by FR-1 to FR-3** **(rec)**. Cost: a
@@ -262,6 +264,8 @@ direction 3)?
 - (b) Yes. Ends collisions by construction. Cost: a corpus-wide migration of ~120 DRs and
   every reference to them, and it collides with DR-053 v2's accepted `DR` + number
   grammar (`MIN/DR53`). That is a reversal of an accepted DR, which needs its own record.
+
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 **DQ-3. Should adopters get the INDEX merge driver too?** The extension writes INDEX.md
 in every adopter repo, so a solo adopter running two branches meets the same conflict.
@@ -272,12 +276,16 @@ in every adopter repo, so a solo adopter running two branches meets the same con
   config (a merge driver needs `git config`, not just a file), which is new extension
   surface and a template-registry (machinery) change.
 
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **DQ-4. Who makes the FR-1 ruleset change?** Only a human with admin can.
 - (a) **The founder, once, as a single ruleset edit adding the check named exactly
   `DR id uniqueness`** **(rec)**. Cost: a ruleset PUT replaces the whole rule set, so a
   retyped payload can drop other required checks. The edit should go through the UI or
   a read-modify-write. Making it required also makes spec-id collisions block, since the
   same job now checks both (#1327); Plan confirms that is wanted before the edit.
+
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Out of scope
 
