@@ -51,7 +51,12 @@ import {
 import { listOrphanedRecords, listRecords } from '../packages/minspec/src/lib/approval-store';
 import { canonicalSpecHash } from '../packages/minspec/src/lib/approval';
 import { classifyApprovablePath } from '../packages/minspec/src/lib/approvable';
-import { findStaleSidecars } from './lib/stale-sidecar';
+import { applyStaleDelegationCoverage, findStaleSidecars, type StaleCoverage, type StaleSidecar } from './lib/stale-sidecar';
+import { BOT_ACTOR, evaluateDelegation, parseDelegations, type Delegation as LiveDelegation, type Tier as DelegationTier } from './lib/autonomy';
+import { actForPath, frontmatterField } from './lib/approval-actor';
+import { readRepeatFixShare, utcToday } from './lib/repeat-fix-share';
+import { execFileSync } from 'child_process';
+import { realpathSync } from 'fs';
 import { checkStatusParity, inspectStatusLine, inspectAllStatusClaims } from '../packages/minspec/src/lib/status-parity';
 import { checkManagedRegionMarkers, MINSPEC_GITIGNORE_ENTRIES } from '../packages/minspec/src/lib/scaffold';
 import { missingGitignoreEntries } from './lib/gitignore-entries';
@@ -724,6 +729,106 @@ try {
   reportUnrunnable('Rule 10', 'the orphaned-approval check could not run', err, false);
 }
 
+// Rule 30 delegation witness (#3831). A stale SPEC approval is a warning, not a failure,
+// only when ALL of these hold, each read from the BASE (the merge-base with
+// origin/<GITHUB_BASE_REF or main>), never from the change under validation, so a change
+// cannot grant itself coverage by editing a delegation, a decision record or a tier:
+//   - a live delegation in .minspec/delegations.json covers a bot spec approval of this
+//     spec's tier (`evaluateDelegation`, the delegated caller's own pre-check), which also
+//     requires its decision record accepted and the repeat-fix share known and under the
+//     tripwire (a shallow clone reads the share as unknown, so it stays fatal);
+//   - the approval record on disk is byte-identical to the base's (the change did not touch
+//     the sidecar: DR-081 section 5 forbids a change carrying both a spec and its record).
+// Anything unreadable (no git, no base in the clone, no or unparseable delegations) is "not
+// covered", and the finding stays fatal. On a push to main the base is HEAD itself.
+interface Rule30Context {
+  readonly base: string;
+  readonly repo: string;
+  readonly delegations: LiveDelegation[];
+  readonly share: number | undefined;
+  readonly shareWhy: string | undefined;
+  readonly today: string;
+}
+
+const RULE30_TIERS: readonly DelegationTier[] = ['T1', 'T2', 'T3', 'T4'];
+
+function rule30Git(args: string[]): string | null {
+  try {
+    return execFileSync('git', args, { cwd: ROOT, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
+  } catch {
+    return null;
+  }
+}
+
+function readRule30Context(): Rule30Context | string {
+  const top = rule30Git(['rev-parse', '--show-toplevel'])?.trim();
+  let sameRoot = false;
+  try {
+    sameRoot = top !== undefined && realpathSync(top) === realpathSync(ROOT);
+  } catch {
+    sameRoot = false;
+  }
+  if (!sameRoot) return 'the validated directory is not the root of a git repository, so the base cannot be read';
+  const baseBranch = process.env.GITHUB_BASE_REF || 'main';
+  if (!/^[A-Za-z0-9._/-]+$/.test(baseBranch)) return `the base branch name ${JSON.stringify(baseBranch)} is not a plain ref`;
+  const baseRef = `origin/${baseBranch}`;
+  const base = rule30Git(['merge-base', 'HEAD', baseRef])?.trim();
+  if (!base) {
+    return `no merge-base with ${baseRef} in this clone (a shallow CI checkout has none; the delegated-edit warning needs fetch-depth: 0)`;
+  }
+  const text = rule30Git(['show', `${base}:.minspec/delegations.json`]);
+  if (text === null) return `no .minspec/delegations.json on the base ${base.slice(0, 12)}`;
+  const delegations = parseDelegations(text);
+  if (delegations === undefined) return `.minspec/delegations.json on the base ${base.slice(0, 12)} is unreadable`;
+  const url = rule30Git(['remote', 'get-url', 'origin'])?.trim() ?? '';
+  const repo = url.match(/github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/)?.[1];
+  if (repo === undefined) return 'the repository is unknown (no GitHub origin remote)';
+  const today = utcToday();
+  const m = readRepeatFixShare(ROOT, base, today);
+  return { base, repo, delegations, share: m.share, shareWhy: m.reason, today };
+}
+
+function rule30Coverage(ctx: Rule30Context | string, s: StaleSidecar): StaleCoverage {
+  if (typeof ctx === 'string') return { covered: false, detail: ctx };
+  const act = actForPath(s.specPath);
+  if (act !== 'spec-approval') return { covered: false, detail: 'only spec approvals are covered' };
+  const sidecar = `.minspec/approvals/${s.specPath}.json`;
+  const baseSidecar = rule30Git(['show', `${ctx.base}:${sidecar}`]);
+  if (baseSidecar === null) return { covered: false, detail: `the approval record ${sidecar} is not on the base, so this change wrote it` };
+  let onDisk: string;
+  try {
+    onDisk = readFileSync(join(ROOT, sidecar), 'utf-8');
+  } catch (err) {
+    return { covered: false, detail: `the approval record ${sidecar} could not be read: ${(err as Error).message}` };
+  }
+  if (onDisk !== baseSidecar) {
+    return { covered: false, detail: `this change also edits the approval record ${sidecar} (DR-081 section 5: a change may not carry both a spec and its approval)` };
+  }
+  const baseSpec = rule30Git(['show', `${ctx.base}:${s.specPath}`]);
+  const tier = baseSpec === null ? undefined : frontmatterField(baseSpec, 'tier');
+  if (tier === undefined || !RULE30_TIERS.includes(tier as DelegationTier)) {
+    return { covered: false, detail: 'the spec on the base declares no tier T1..T4' };
+  }
+  const decisionStatus = (id: string): string | undefined => {
+    if (!/^DR-\d+$/.test(id)) return undefined;
+    const t = rule30Git(['show', `${ctx.base}:docs/decisions/${id}.md`]);
+    return t === null ? undefined : frontmatterField(t, 'status');
+  };
+  const v = evaluateDelegation(ctx.delegations, decisionStatus, {
+    repo: ctx.repo,
+    act,
+    tier: tier as DelegationTier,
+    actor: BOT_ACTOR,
+    author: '(pre-check)',
+    verdictBy: '(pre-check verdict)',
+    repeatFixShare: ctx.share,
+    today: ctx.today,
+    paths: [s.specPath],
+  });
+  const why = !v.covered && ctx.share === undefined && ctx.shareWhy ? ` (${ctx.shareWhy})` : '';
+  return { covered: v.covered === true, detail: `${v.detail}${why}` };
+}
+
 // Rule 30 (FATAL for specs, #1227): a committed approval sidecar must match the file it
 // approves. #1205 landed an approval and #1181 then added `implements:` (a hashed field),
 // so `main` read `status: planning` while the record resolved `stale`; both PRs were green
@@ -749,18 +854,30 @@ try {
     }
   }
   const staleNow = new Set<string>();
-  for (const s of findStaleSidecars(
+  const stale = findStaleSidecars(
     listRecords(ROOT),
     (p) => canonicalSpecHash(join(ROOT, p)),
     (p) => classifyApprovablePath(p),
-  )) {
+  );
+  // Exempt (known-debt) findings never reach the delegation witness: they warn already.
+  let ctx: Rule30Context | string | undefined;
+  const judged = applyStaleDelegationCoverage(stale, (s) =>
+    exempt.has(s.specPath) ? { covered: false, detail: 'known debt (exempt), not asked' } : rule30Coverage((ctx ??= readRule30Context()), s),
+  );
+  for (const { sidecar: s, fatal, note } of judged) {
     const msg =
       `stale approval (#1227) - sidecar records specHash ${s.recorded.slice(0, 12)}... but the file now hashes to ${s.current.slice(0, 12)}.... ` +
       'A hashed field changed after approval; re-run "MinSpec: Approve Spec" (or revert the edit) so the signpost and the record agree.';
     staleNow.add(s.specPath);
     const debt = exempt.get(s.specPath);
-    if (s.fatal && debt === undefined) fail(join(ROOT, s.specPath), msg);
-    else warn(`${s.specPath}: ${msg}${debt !== undefined ? ` [known debt: ${debt}]` : ''}`);
+    if (fatal && debt === undefined) fail(join(ROOT, s.specPath), `${msg}${note !== undefined ? `\n      ${note}` : ''}`);
+    else if (debt !== undefined) warn(`${s.specPath}: ${msg} [known debt: ${debt}]`);
+    else if (note !== undefined) {
+      warn(
+        `${s.specPath}: ${msg}\n      ${note}\n      ` +
+          'The spec reads unapproved until the delegated caller (scripts/lib/delegated-approval-caller.ts) re-approves it after this content merges; the freeze gate refuses code against it meanwhile.',
+      );
+    } else warn(`${s.specPath}: ${msg}`);
   }
   for (const p of exempt.keys()) {
     if (!staleNow.has(p)) warn(`${p}: no longer stale - remove it from scripts/stale-approval-exemptions.json.`);

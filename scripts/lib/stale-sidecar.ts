@@ -51,3 +51,52 @@ export function findStaleSidecars(
   }
   return out;
 }
+
+// ── #3831: a live delegation makes a stale spec approval the expected state ─────────────
+//
+// THE DEADLOCK. Under a delegation (DLG-001, DR-108) the bot re-approves a spec only after
+// its content has merged (`delegated-approval.ts`, `pr-not-merged`), and a pull request may
+// not carry both a content change and its own approval (DR-081 section 5). A fatal Rule 30
+// then left no sanctioned way to edit an approved spec: the content pull request was red
+// until it carried an approval it is not allowed to carry. The founder chose "warn,
+// re-approve" (queue item b3831, 2026-11-20): when a live delegation covers the spec, the
+// stale record is reported, the spec reads unapproved until the delegated caller
+// re-approves it after merge, and the freeze gate (`scripts/hooks/spec-gate.py`) keeps
+// refusing code against it meanwhile.
+//
+// NARROW ON PURPOSE. Only a FATAL (spec) finding is ever downgraded; the caller's coverage
+// witness decides, and it must also refuse when the change touches the approval record
+// itself (a record a change wrote for bytes it then edited is an approval of the wrong
+// text, which no delegation excuses). A witness that throws, or answers anything but
+// `covered: true`, leaves the finding fatal (fail closed, constitution invariant 2).
+
+export interface StaleCoverage {
+  readonly covered: boolean;
+  /** Why: the delegation id when covered, the refusal reason when not. */
+  readonly detail: string;
+}
+
+export interface JudgedStaleSidecar {
+  readonly sidecar: StaleSidecar;
+  /** Final severity after delegation coverage. */
+  readonly fatal: boolean;
+  /** Coverage outcome, present only when a fatal finding was put to the witness. */
+  readonly note?: string;
+}
+
+export function applyStaleDelegationCoverage(
+  stale: readonly StaleSidecar[],
+  coverage: (s: StaleSidecar) => StaleCoverage,
+): JudgedStaleSidecar[] {
+  return stale.map((s): JudgedStaleSidecar => {
+    if (!s.fatal) return { sidecar: s, fatal: false };
+    let c: StaleCoverage;
+    try {
+      c = coverage(s);
+    } catch (e) {
+      c = { covered: false, detail: `the delegation check could not run: ${(e as Error).message}` };
+    }
+    if (c.covered === true) return { sidecar: s, fatal: false, note: `allowed under a live delegation (#3831): ${c.detail}` };
+    return { sidecar: s, fatal: true, note: `no live delegation excuses it (#3831): ${c.detail}` };
+  });
+}
