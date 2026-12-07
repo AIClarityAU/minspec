@@ -254,10 +254,11 @@ a reset, amend or rebase: the branch no longer carries them.
 
 ## Decisions needed (Clarify)
 
-Every decision below is **OPEN**. `(rec)` marks a recommendation, not a choice. The priority
+Every decision below has a recorded selection: answered, not ratified. An agent copied the
+`(rec)` option and no human chose it; approving this spec ratifies it. The priority
 rule is not one of the options.
 
-**D1 (OPEN) - What becomes of an orphaned unpushed agent commit?**
+**D1 - What becomes of an orphaned unpushed agent commit?**
 - (a) **(rec)** Dispatcher pushes it and opens a **draft** PR labelled so review judges it.
   Cost: a crashed, possibly half-finished attempt becomes a PR that spends review tokens, and
   a bad one still needs closing; mitigated by draft state and one PR per issue.
@@ -266,21 +267,27 @@ rule is not one of the options.
 - (c) Leave local, report only. Cost: lost on container recreate, which is the reported harm.
 - (d) Save a patch file under a durable path. Cost: a new artefact kind to curate.
 
-**D2 (OPEN) - When does the reaper run?**
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
+**D2 - When does the reaper run?**
 - (a) **(rec)** Once per drain cycle plus on demand. Cost: a deletion step on the hot path of
   the drain, so a reaper bug has a wide blast radius (mitigated by FR7/FR8), plus GitHub
   reads every cycle for each branch that local checks do not already keep.
 - (b) On demand only. Cost: the backlog regrows unless someone remembers (a prose-only rule).
 - (c) At the start of each dispatch. Cost: slows every dispatch.
 
-**D3 (OPEN) - Is a never-used zero-commit branch deleted under a standing rule?** The issue notes
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
+**D3 - Is a never-used zero-commit branch deleted under a standing rule?** The issue notes
 branch-lifecycle rules cover merged/closed branches only.
 - (a) **(rec)** Yes, explicit rule: `agent/issue-*` branches in class `in-main` are deleted.
   Cost: the local branch name and its reflog are lost; the next dispatch recreates the branch
   from `origin/main`, or continues from origin's copy if there is one.
 - (b) Keep them. Cost: the reported clutter.
 
-**D4 (OPEN) - How is a dispatch run with `MINSPEC_CLAIM_OFF=1` protected?** Normal dispatch has
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
+**D4 - How is a dispatch run with `MINSPEC_CLAIM_OFF=1` protected?** Normal dispatch has
 no gap between creating the branch and taking the lease: it takes the lock and then the claim
 (`dispatch-issue.sh:1437-1449`) before any `worktree add` (`1512-1520`). The gap is
 `MINSPEC_CLAIM_OFF=1`, which skips both (`1428`) and also leaves the build without a deadline
@@ -298,7 +305,9 @@ another container.
   Cost: a crash leaves the marker behind, so its branch and worktree stay until someone
   clears it.
 
-**D5 (OPEN) - How does cleanup recognise a closed pull request's stated reason?** Every option
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
+**D5 - How does cleanup recognise a closed pull request's stated reason?** Every option
 also requires a trusted author and proof that T is contained.
 - (a) **(rec)** A line in a comment that starts with `Closed-reason: superseded`,
   `Closed-reason: duplicate` or `Closed-reason: abandoned`. If the pull request was reopened,
@@ -309,7 +318,9 @@ also requires a trusted author and proof that T is contained.
 - (c) Never delete for a closed, unmerged pull request (drop class 7). Cost: those branches
   stay until someone removes them by hand.
 
-**D6 (OPEN) - What happens to a worktree record whose directory is missing?** This is the state
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
+**D6 - What happens to a worktree record whose directory is missing?** This is the state
 after a container recreate. The directory may also still exist where this process cannot see
 it, such as on the host or in another container. Its branch stays `attached`.
 - (a) **(rec)** Keep the record and branch, and report them; FR6 assumes this. Cost: after a
@@ -318,6 +329,8 @@ it, such as on the host or in another container. Its branch stays `attached`.
 - (b) Remove that one record when every FR6 check that does not need the directory passes.
   Cost: a directory that exists elsewhere loses its git record and staged changes, and
   nothing can prove it was clean. This conflicts with the priority rule.
+
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Follow-ups (tracked)
 

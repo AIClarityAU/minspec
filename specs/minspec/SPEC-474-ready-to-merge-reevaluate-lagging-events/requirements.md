@@ -117,6 +117,8 @@ green) but nothing re-runs, so a passing PR sits red until an unrelated push or 
   the check-run, forge-narrowing per SPEC-268 AC4) and a second source that can disagree.
 - (c) Both: check-run first, events as fallback. Cost: most code and the largest test matrix.
 
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **D2 — How are the displaced run's revert and strip kept?**
 - (a) **Run `decideProvenanceRevert` / `decideStalenessStrip` in `reevaluate` too** **(rec)**.
   Cost: `reevaluate` gains write side effects, widening what a `workflow_run` trigger can
@@ -125,11 +127,13 @@ green) but nothing re-runs, so a passing PR sits red until an unrelated push or 
   concurrency groups). Cost: both can then run concurrently and race on the final status,
   which is the ordering the current design relies on to be safe.
 
+**Recorded selection:** (a) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **D3 — Retry bound.** Recommend ~3 attempts over ~10 s **(rec)**; cost: a lag beyond that is
 still a red that needs a push. Alternatives: longer bound (holds the queue slot), or no
 bound-by-time with attempt count only.
 
-Recorded selection: none. These are open for the human reader.
+**Recorded selection:** ~3 attempts over ~10 s - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Follow-ups (tracked)
 
