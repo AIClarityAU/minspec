@@ -7,7 +7,7 @@ product: minspec
 epic: EPIC-010  # Reviewer Across All Approvables - this is the substrate incremental re-review is built on
 aspects: [reviewer, verdict-store, cache-key, tier-0, offline, no-silent-gate, never-wrong]
 depends_on: [SPEC-031]
-relates_to: [SPEC-031, DR-079, DR-003, "#653", "#453"]
+relates_to: [SPEC-031, SPEC-498, SPEC-293, DR-079, DR-104, DR-097, DR-003, "#653", "#453", "#1647"]
 # Ownership declared in Specify, before approval mints a hash (SPEC-038). New: the pure
 # lookup module and its test. Modified: review-pr.sh (record write) and shared index
 # (export), .gitignore (machine-local store).
@@ -25,7 +25,10 @@ phases:
 
 ## In plain terms
 
-Today every AI re-review re-runs from scratch and remembers nothing. Incremental
+Today every dev-time re-review through `scripts/review-pr.sh` re-runs from scratch and
+remembers nothing. (The CI ai-review path is different: it already carries a verdict across
+a push that changes nothing the voters see - see "Relation to the CI reuse machinery"
+below.) Incremental
 re-review (#453) needs to ask "did voter V already pass *these exact bytes* under
 *this exact rubric*?". This spec adds only the memory and the question: a small
 machine-local record of each verdict, and one pure function that answers the question
@@ -35,6 +38,31 @@ and says "no" whenever the answer is not provably yes. Nothing consumes it yet.
 [#453](https://github.com/AIClarityAU/minspec/issues/453) (voter-skip, delta re-scoping).
 **Design rests on:** SPEC-031 (the reviewer), DR-079 (verdict travels out of band as a
 structured object - the record is written from that object, never parsed from prose).
+
+## Relation to the CI reuse machinery
+
+This spec does not add a second reuse scheme next to the CI one; it covers the path the CI
+one does not reach. Read at `.github/scripts/ai-review-guard.js` on the branch base:
+
+- **Live in CI - verdict carry (DR-104).** `planVerdictCarry` (line 1513), called from the
+  `carry` step of `.github/workflows/ai-review.yml` (line 436), carries a pass when the
+  input hash and the panel key (`reviewPanelKey`, line 990, over the blobs in
+  `PANEL_KEY_PATHS`, line 947) both match. It is SHA-bound and rebuilt per run from git
+  objects; it keeps no store.
+- **Present, unwired - per-voter reuse (DR-097).** `selectVotersToRun` (line 745) and
+  `findReattestableVerdict` (line 816) key on head SHA and patch fingerprint, not on the
+  reviewer. No workflow or script calls them.
+- **SPEC-498** (`specifying`, #1647) binds the CI carry to the whole review prompt instead of
+  a hand-kept file list, and closes the two unwired functions above.
+- **SPEC-293** (`planning`, round cap and convergent re-review) changes how CI re-reviews
+  converge across rounds; it does not add a dev-time store.
+
+Neither touches `scripts/review-pr.sh`, which has no reuse today. SPEC-450 is that path's
+substrate. Its key follows the same principle as SPEC-498: hash the bytes a voter is
+actually handed (FR-2), never a list of files believed to feed it. Whether the two share
+one exported hash function is Decisions needed item 6. Every choice here is revertible in
+under a day, so no DR is minted (DR-359 filter); the reconciliation lives in this section
+and in SPEC-498's plan.
 
 ## Scope
 
@@ -47,8 +75,9 @@ Bad state made un-representable: a cached "pass" that no longer corresponds to w
 was reviewed. Mechanism: a store keyed on less than everything that decides the verdict
 returns a pass produced for different input (content drift) or by a different reviewer
 (rubric drift) - the app-pin bug class, a silent bypass. In `scripts/review-pr.sh` the
-verdict depends on more than the diff: the failing-check status (a failing
-non-`ready-to-merge` check forces `changes`), the PR title, file list and body, the
+verdict depends on more than the diff: the failing-check status (the prompt instructs the
+model to request changes on a failing non-`ready-to-merge` check, `scripts/review-pr.sh:171`
+- an instruction, not a deterministic force like the truncation backstop), the PR title, file list and body, the
 inline rubric text in the prompt, the verdict schema, and the system-prompt role file
 (plus any project instruction file the harness loads into the reviewer's context). A
 key over the diff alone would replay a pass after a check turns red or the PR body
@@ -115,7 +144,7 @@ The gate is that key plus the lookup's fail-closed rule (FR-3, FR-4), not the da
 1. Content drift: same `(voterId, roleVersion)`, different `bytesHash` -> `null`.
 2. Rubric drift: same `bytesHash`, different `roleVersion` -> `null`.
 3. Voter mismatch: same bytes and rubric, different `voterId` -> `null`.
-4. Exact match on all three -> the stored verdict.
+4. Exact match on all three -> the stored record (the whole record, FR-3).
 5. Asymmetry: a record missing `roleVersion` (likewise `bytesHash`, `voterId`) never
    satisfies a lookup, even when the other two match; same for empty-string values.
 6. Empty/undefined lookup arguments -> `null` even if a stored record has empty fields.
@@ -168,3 +197,9 @@ needs to bound growth, multi-machine sharing (#453).
    (passes only): it loses the FR-5 supersede signal inside the pure function.
 5. **Retention.** Bound by count or age, or leave to #453? Rec: bound by count in
    plan; cost: a very old pass is silently forgotten (safe direction).
+6. **One hash function with SPEC-498?** (a) SPEC-450's exported key-hash function (FR-2)
+   is the one SPEC-498's whole-prompt hash also calls, whichever plan lands first
+   **(rec)** - one definition of "the bytes a voter saw", so the dev-time and CI keys
+   cannot drift; cost: couples the two plans, and the shared function must live in
+   `@aiclarity/shared` where the CI guard (plain JS) can load it. (b) Each path keeps its
+   own hash; cost: two predicates for one concept, the drift class the repo has hit before.
