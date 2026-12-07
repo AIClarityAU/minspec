@@ -1,5 +1,5 @@
 ---
-id: SPEC-137
+id: SPEC-518
 type: requirements
 status: specifying
 tier: T3
@@ -12,7 +12,7 @@ phases:
   specify: in-progress
 ---
 
-# SPEC-137: The Backlog panel shows every workspace folder's issues in a multi-root workspace
+# SPEC-518: The Backlog panel shows every workspace folder's issues in a multi-root workspace
 
 > **SPECIFICATION ONLY.** Nothing is built by the dispatch that produced this. A human reads
 > it, answers the Clarify questions, and approves it through the normal spec-approval gate.
@@ -29,17 +29,17 @@ without ever contacting GitHub outside the user's Backlog gesture (SPEC-085).
 ## Context - what the code does today (read from the tree, not inferred)
 
 - `BacklogTreeProvider` takes one `workspaceRoot` string
-  (`packages/minspec/src/views/backlog-view.ts:287`, constructed at `extension.ts:155`).
+  (`packages/minspec/src/views/backlog-view.ts:303`, constructed at `extension.ts:163`).
 - `loadFromGitHub()` runs `fetchIssues(this.workspaceRoot, { state: 'open' })` for that one
-  folder only (`backlog-view.ts:352`); `buildGroups` resolves epics against the same single
-  root (`:416`).
+  folder only (`backlog-view.ts:368`); `buildGroups` resolves epics against the same single
+  root (`:430`).
 - The provider holds a single `BacklogLoadState` (`not-loaded | loading | failed | loaded`) and
   a single `inFlight` promise, so there is nowhere to hold "folder A loaded, folder B failed".
 - `SpecTreeProvider` / `AdrTreeProvider` already enumerate folders through
-  `allWorkspaceRoots()` (`packages/minspec/src/lib/resolve-folder.ts:106`) and render a folder tier only when more
-  than one root exists (`spec-tree-provider.ts:366-375`, `SpecFolderNode` at `:285`, #549).
+  `allWorkspaceRoots()` (`packages/minspec/src/lib/resolve-folder.ts:147`) and render a folder tier only when more
+  than one root exists (`spec-tree-provider.ts:378-385`, `SpecFolderNode` at `:296`, #549).
 - `onDidChangeWorkspaceFolders` already calls `backlogTreeProvider.refreshIfStale()`
-  (`extension.ts:250-257`), which only re-renders and starts no `gh` (SPEC-085 FR-1/FR-4).
+  (`extension.ts:262-266`), which only re-renders and starts no `gh` (SPEC-085 FR-1/FR-4).
 
 **Why this is not a copy of #549.** Specs/DRs aggregate local files. Backlog aggregates GitHub
 issues through `gh`, one process per repository. That adds three things the tree fix did not
@@ -125,7 +125,7 @@ repo while others succeed); (3) several folders that may map to the same reposit
    empty list; one folder's failure never hides another's data.
 3. Blast radius (constitution 3). No behaviour change in single-root workspaces (FR-2).
 4. `refresh` / `refreshIfStale` remain the provider's public surface (two activation suites pin
-   them; SPEC-085 comment at `backlog-view.ts:301-304`).
+   them; SPEC-085 comment at `backlog-view.ts:317-320`).
 
 ## Decisions needed (Clarify)
 
