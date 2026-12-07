@@ -1,7 +1,7 @@
 ---
 id: SPEC-507
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-009  # Team Readiness - guardrails a repo must carry; a merge gate whose pass witness can be borrowed from another PR or another base is not one
@@ -15,9 +15,9 @@ implements_reason: >-
   .github/workflows/ready-to-merge.yml, the scaffold templates generated from them, and
   SPEC-268's design.md R6 wording.
 phases:
-  specify: in-progress
-  clarify: pending
-  plan: pending
+  specify: done
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---

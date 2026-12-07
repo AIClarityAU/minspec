@@ -1,7 +1,7 @@
 ---
 id: SPEC-466
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-006  # Trust, Consent & Supply Chain - DR-074 (blast radius, invariant 3) lives here
@@ -12,6 +12,12 @@ relates_to: [DR-074, DR-073, DR-066, DR-086, SPEC-096, "#1150", "#1147", "#1149"
 # inventory (witness A, FR-1 to FR-4) and the scanner's own fixture test (FR-12). Two files are
 # EDITED by FR-11: the session-start hook and package.json (the `check:machine-scope` script).
 implements: [scripts/lib/machine-scope.ts, scripts/check-machine-scope.ts, packages/minspec/tests/check-machine-scope.test.ts, packages/minspec/tests/machine-scope-inventory.test.ts, scripts/hooks/session-start.sh, package.json]
+phases:
+  specify: done
+  clarify: done
+  plan: in-progress
+  tasks: pending
+  implement: pending
 ---
 
 # SPEC-466: A deterministic backstop for the containment invariant

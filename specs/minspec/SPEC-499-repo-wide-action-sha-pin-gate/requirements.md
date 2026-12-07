@@ -1,7 +1,7 @@
 ---
 id: SPEC-499
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-006  # Trust, Consent & Supply Chain - a moveable action tag is a supply-chain hole in this repo's own CI
@@ -10,6 +10,12 @@ relates_to: [DR-005, DR-097, DR-103, "#1892", "#1886", "#1144", "#1793"]
 # The Plan phase settles exactly where the gate lives (DQ-4 changes it). Declared now only
 # for the files every answer touches.
 implements: [.github/workflows/ci.yml, .github/workflows/supply-chain-daily.yml, .github/workflows/dr-id-collision.yml, .github/workflows/deploy-sites.yml, packages/minspec/tests/managed-region-templates.test.ts]
+phases:
+  specify: done
+  clarify: done
+  plan: in-progress
+  tasks: pending
+  implement: pending
 ---
 
 # SPEC-499: Every action reference in every workflow file is pinned to a commit SHA, and a gate keeps it that way

@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-197-vscode-free-lib/requirements.md",
+  "specHash": "3a51043dbf20bf6b2065bb40a08bbac434fc95202bef3d556f7e199cbd7e245a",
+  "approvedAt": "2026-12-06T19:49:06.281Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-197-1204",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4294#issuecomment-7398148340"
+}

@@ -1,7 +1,7 @@
 ---
 id: SPEC-419
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-003  # SDD Core Methodology - a gate label must say what failed, or readers chase the wrong thing
@@ -12,9 +12,9 @@ implements_reason: >-
   scripts/review-branch.sh, scripts/review-decide.sh, .github/workflows/ai-review.yml,
   .github/workflows/ai-review-retry.yml and scripts/remediate-pr.sh (workflow edits are founder-push only).
 phases:
-  specify: in-progress
-  clarify: pending
-  plan: pending
+  specify: done
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---

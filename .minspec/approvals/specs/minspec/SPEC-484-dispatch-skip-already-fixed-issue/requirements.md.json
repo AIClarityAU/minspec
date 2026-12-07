@@ -1,0 +1,14 @@
+{
+  "specPath": "specs/minspec/SPEC-484-dispatch-skip-already-fixed-issue/requirements.md",
+  "specHash": "73e11a93d4e80b13a07dcf95a4d6415b42daa552ce6872207fc2a8c9f52b9244",
+  "approvedAt": "2026-12-07T01:57:45.196Z",
+  "approvedBy": "minspec-sdd[bot]",
+  "tier": "T3",
+  "migrated": false,
+  "baselineBlob": "",
+  "actor": "minspec-sdd[bot]",
+  "basis": "delegation:DLG-001",
+  "act": "spec-approval",
+  "author": "session:cos/specpile-484-1204",
+  "verdictBy": "https://github.com/AIClarityAU/minspec/pull/4299#issuecomment-7468827234"
+}
