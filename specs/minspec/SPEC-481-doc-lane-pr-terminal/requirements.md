@@ -1,7 +1,7 @@
 ---
 id: SPEC-481
 type: requirements
-status: specifying
+status: planning
 tier: T3
 product: minspec
 epic: EPIC-009  # Team Readiness - the DR-057 phase-advance family
@@ -13,9 +13,9 @@ implements_reason: >-
   scripts/dispatch-issue.sh (the publish tail), scripts/dispatch-ready-check.sh (the build
   guard) and scripts/roles/tasks.md.
 phases:
-  specify: in-progress
-  clarify: pending
-  plan: pending
+  specify: done
+  clarify: done
+  plan: in-progress
   tasks: pending
   implement: pending
 ---
