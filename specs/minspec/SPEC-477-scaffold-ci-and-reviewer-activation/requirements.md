@@ -6,7 +6,7 @@ tier: T3
 product: minspec
 epic: EPIC-009  # Team Readiness — guardrails a shared repo must carry (same epic as SPEC-033, whose remainder this finishes)
 aspects: [ci, scaffold, required-checks, rulesets, reviewer-activation, consent, tier-0]
-relates_to: [SPEC-033, SPEC-071, DR-050, DR-066, DR-037, DR-054, "#564", "#557", "#559", "#560", "#562", "#561"]
+relates_to: [SPEC-033, SPEC-071, SPEC-268, DR-115, DR-050, DR-066, DR-037, DR-054, "#564", "#557", "#559", "#560", "#562", "#561"]
 ---
 
 # SPEC-477: Finish #564 — scaffold `ci.yml` (Tier B) and offer reviewer activation (secrets + App)
@@ -21,17 +21,18 @@ relates_to: [SPEC-033, SPEC-071, DR-050, DR-066, DR-037, DR-054, "#564", "#557",
 
 Finish the two unbuilt slices of #564: (a) scaffold a `ci.yml` managed template whose
 `lint`/`test`/`build` jobs are required only for scripts the repo really has, and (b) make
-Init/Refresh tell the user — by exact name, consent-gated — which reviewer secrets and App
-install are still missing, so a scaffolded `ai-review` gate can actually go live.
+Init/Refresh tell the user — by exact name, consent-gated — when the reviewer's gating secret
+is missing, so a scaffolded `ai-review` gate can actually go live.
 
-## Already built — do NOT rebuild (verified against code, 2026-10-16; re-checked 2026-11-27, line numbers refreshed — still no `ci.yml` template and no activation offer in `template-registry.ts`/`init.ts`)
+## Already built — do NOT rebuild (verified against code, 2026-10-16; re-checked 2026-12-07 on `main` after SPEC-268, line numbers refreshed — still no `ci.yml` template and no activation offer in `template-registry.ts`/`init.ts`)
 
 | #564 slice | State | Evidence |
 |---|---|---|
-| 1 — ai-review.yml, ready-to-merge.yml, ai-review-retry.yml + reviewer scripts/roles as managed files | **Built** | `template-registry.ts:2965` `CI_REVIEW_STACK_TEMPLATES` (workflows `:2967-2987`, scripts `:3010-3057`, roles `:3065-3083`, guard `:3089`); spread into the registry at `:3138`, `:3181` |
-| 2 — ruleset advisor requires Tier A (`ai-review`, `ready-to-merge`) once scaffolded | **Built** | `ruleset-advisor.ts:373-377` check constants; `:441` resolver builds from `DEFAULT_REQUIRED_CHECK_CONTEXTS`; wired in `init.ts:818-826` |
-| 3a — read-only probe: are all three reviewer secrets set? | **Built, boolean-only — extended by FR-4/FR-8, see FR-9** | `ruleset-advisor.ts:734` `REVIEWER_SECRETS` (single source of truth), `:802` `probeReviewerConfigured` declaration (returns at the `return` inside it; names only, never values). It returns a plain `boolean`: every error path (non-zero `gh` exit, bad JSON, non-array) collapses to `false`, and it exposes no set of present names |
-| 4a — code-check detection from `package.json` scripts | **Built** | `ruleset-advisor.ts:400` `detectCodeChecks`; consumed `init.ts:823` |
+| 1 — ai-review.yml, ready-to-merge.yml, ai-review-retry.yml + reviewer scripts/roles as managed files | **Built** | `template-registry.ts:2968` `CI_REVIEW_STACK_TEMPLATES` (workflows from `:2971`, roles from `:3068`, guard `:3092`); spread into the registry at `:3141`, `:3184` |
+| 2 — ruleset advisor requires Tier A (`ai-review`, `ready-to-merge`) once scaffolded | **Built** | `ruleset-advisor.ts:373`, `:375` check constants; `:442` `resolveTieredRequiredChecks` builds from `DEFAULT_REQUIRED_CHECK_CONTEXTS`; wired in `init.ts:821-828` |
+| 3a — read-only probe of the reviewer's secret NAMES | **Built, structured (SPEC-268 FR8) — FR-9 adds one field** | `ruleset-advisor.ts:737` `REVIEWER_SECRETS = ['CLAUDE_CODE_OAUTH_TOKEN']` — the only gating secret since SPEC-268 (#2982) / DR-115. `:749` `REVIEWER_IDENTITY_SECRETS` (`MINSPEC_APP_ID`, `MINSPEC_APP_PRIVATE_KEY`) choose the posting identity only, never whether the review runs: without them it posts with `GITHUB_TOKEN` as `github-actions[bot]`. `:829` `ReviewerProbe { configured, identity, missingIdentitySecrets, sentence }`, built by `:844` `describeReviewerSecrets` and returned by `:893` `probeReviewerIdentity`; a read failure is `identity: 'unknown'`, `configured: false`. `:817` `probeReviewerConfigured` is a boolean view of it. Names only, never values |
+| 3b — Init reports the reviewer identity | **Built, only when configured** | `init.ts:821` calls `probeReviewerIdentity`; `init.ts:829` passes its `sentence` on only when `configured`, so an unconfigured repo hears nothing |
+| 4a — code-check detection from `package.json` scripts | **Built** | `ruleset-advisor.ts:400` `detectCodeChecks`; consumed `init.ts:826` |
 
 ## Remaining gap (the two slices this spec owns)
 
@@ -40,11 +41,14 @@ install are still missing, so a scaffolded `ai-review` gate can actually go live
    a freshly-inited repo has no workflow that *reports* those contexts — the same
    "required, never produced" deadlock class as #559, one step earlier. (This repo's own
    `.github/workflows/ci.yml` exists but is hand-built and not a template.)
-2. **No activation offer.** Init probes whether the reviewer is configured, but nothing
-   tells the user *which* of `CLAUDE_CODE_OAUTH_TOKEN`, `MINSPEC_APP_ID`,
-   `MINSPEC_APP_PRIVATE_KEY` is missing, nor that the `minspec-sdd` App must be installed.
-   Until all are set the scaffolded `ai-review.yml` self-skips with a notice and posts no
-   check (SPEC-033 FR-1), so Tier A is scaffolded but inert, and repos run with a 1-check gate.
+2. **No activation offer.** Until `CLAUDE_CODE_OAUTH_TOKEN` is set, the scaffolded
+   `ai-review.yml` guard skips the whole workflow with a notice and posts no check
+   (`ruleset-advisor.ts:720-736` describes the guard), so Tier A stays out of the required set
+   and the repo runs with a 1-check gate. Init knows this (`reviewer.configured` is `false`)
+   but says nothing (`init.ts:829`), so the user never learns which secret to set. The App
+   secrets are **not** a prerequisite (SPEC-268 / DR-115): a repo without them gets a working
+   review that posts as `github-actions[bot]`. A half-configured App is already named by the
+   probe's `sentence` (`ruleset-advisor.ts:883`), but only reaches the user when configured.
 
 ## Functional requirements
 
@@ -71,32 +75,37 @@ install are still missing, so a scaffolded `ai-review` gate can actually go live
 - **FR-3 — Intersect with what CI reports.** Before adding a Tier B context, the resolver
   must confirm the scaffolded `ci.yml` actually defines a job of that name (read from the
   template's own job list, one shared constant — never a second hand-kept list).
-- **FR-4 — Name the missing activation prerequisites.** After the existing reviewer probe,
-  if not configured, show **one non-modal** notice listing exactly the missing names from
-  `REVIEWER_SECRETS` (from the FR-9 `present` set; only when `status: 'ok'`) plus "install the
-  `minspec-sdd` GitHub App on this repo". Items render **unchecked** — never reported as
-  done (SPEC-033 FR-4). The list is derived from `REVIEWER_SECRETS`, not duplicated.
+- **FR-4 — Name the missing activation prerequisite.** After the existing reviewer probe,
+  if the names were read (`identity` is not `'unknown'`) and the reviewer is not configured,
+  show **one non-modal** notice listing exactly the missing gating secrets (FR-9
+  `missingReviewerSecrets`; today only `CLAUDE_CODE_OAUTH_TOKEN`), followed by the probe's
+  identity `sentence` so a half-configured App is still named. The App is described as
+  optional (it changes who the review posts as, SPEC-268 FR2) and is **never** listed as a
+  missing prerequisite. Items render **unchecked** — never reported as done (SPEC-033 FR-4).
+  The list is derived from `REVIEWER_SECRETS`, not duplicated.
 - **FR-5 — Consent-gated `gh secret set` (optional action, values never held).** The
   notice offers a per-secret action that runs `gh secret set <NAME>` with the **value
   supplied by the user at an input prompt** and piped to `gh` on stdin; MinSpec never
   stores, logs, or echoes it. `gh` unavailable/unauthenticated ⇒ downgrade to the FR-4
   advisory with the exact manual command. The click is the consent (DR-050 mutating class).
   *(Open: DQ-2 — whether to build this at all.)*
-- **FR-6 — App install is a link, not an action.** The extension never installs the App
-  (needs GitHub admin OAuth); it deep-links the install page. No MinSpec token custody.
+- **FR-6 — App install is an optional link, not an action.** The extension never installs
+  the App (needs GitHub admin OAuth); where the notice mentions the optional App identity, it
+  deep-links the install page. No MinSpec token custody.
 - **FR-7 — Idempotent, drift-managed.** Re-running Init/Refresh yields one copy of each
   file, no duplicate prompts once configured (inherits the managed-region contract, DR-037).
-- **FR-9 — Probe returns a result, not a boolean.** Replace the boolean return of
-  `probeReviewerConfigured` with a discriminated result:
-  `{ status: 'ok'; present: readonly string[] } | { status: 'error'; reason: string }`.
-  `configured` is derived (`ok` and every `REVIEWER_SECRETS` name present); the missing set for
-  FR-4 is `REVIEWER_SECRETS` minus `present`. Existing callers keep their fail-safe (`error` ⇒
-  not configured ⇒ Tier A not required). Names only, never values; this is the one change to
-  the otherwise-built probe and its tests are updated, not skipped.
 - **FR-8 — Failure is visible.** A failed probe, `gh secret set`, or ruleset update surfaces
-  its error; none is swallowed (DR-066 / invariant 2). An errored probe (FR-9 `status: 'error'`) leaves the check
-  **not required**, says so with the reason, and **never** renders the FR-4 missing-secrets list
-  (an auth/network failure must not falsely claim all three secrets are missing) — it never silently proceeds as "configured".
+  its error; none is swallowed (DR-066 / invariant 2). An errored probe (`identity:
+  'unknown'`) leaves the check **not required**, says so, and **never** renders the FR-4
+  missing-secrets list (an auth/network failure must not falsely claim the secret is
+  missing) — it never silently proceeds as "configured".
+- **FR-9 — The probe names the missing gating secrets.** `ReviewerProbe` already separates a
+  failed read (`identity: 'unknown'`) from a read that found names, so no new result type is
+  built. Add one field, `missingReviewerSecrets: readonly string[]` = the `REVIEWER_SECRETS`
+  names absent from the read, and `[]` when `identity` is `'unknown'`. `configured` stays
+  `missingReviewerSecrets.length === 0` on a good read. `probeReviewerConfigured` keeps its
+  boolean contract and fail-safe. Names only, never values; existing probe tests are
+  updated, not skipped.
 
 ## Invariants (must not break)
 
@@ -116,15 +125,19 @@ install are still missing, so a scaffolded `ai-review` gate can actually go live
   `ai-review` + `ready-to-merge` are additionally required — AC-4.)
 - **AC-2** Init on a repo with no `package.json` (sealbox-shaped, pre-CI): `ci.yml`
   written; required set unchanged from today; no permanent-pending check.
-- **AC-3** Reviewer secrets partially set (`CLAUDE_CODE_OAUTH_TOKEN` only): notice names
-  exactly `MINSPEC_APP_ID` and `MINSPEC_APP_PRIVATE_KEY` plus the App install.
-- **AC-4** All three set: no activation notice; `ai-review`/`ready-to-merge` required (existing behaviour, regression-pinned).
+- **AC-3** `MINSPEC_APP_ID` set, `CLAUDE_CODE_OAUTH_TOKEN` and `MINSPEC_APP_PRIVATE_KEY`
+  absent: the notice names exactly `CLAUDE_CODE_OAUTH_TOKEN` as missing, and its identity
+  sentence names `MINSPEC_APP_PRIVATE_KEY` (half-configured App); no App secret is listed as
+  a prerequisite (FR-4, FR-9).
+- **AC-4** `CLAUDE_CODE_OAUTH_TOKEN` set, with or without the App secrets: no activation
+  notice; `ai-review`/`ready-to-merge` required; the identity sentence is shown as today
+  (existing SPEC-268 behaviour, regression-pinned).
+- **AC-5** `gh` missing: advisory with manual commands; nothing mutated, nothing thrown.
+- **AC-6** A `ci.yml` job rename without updating the shared constant fails a test (FR-3 drift pin).
 - **AC-7** Repo with a hand-owned unmarked `ci.yml` and `lint`/`test`/`build` scripts: `ci.yml`
   untouched + warned; required set still includes `lint`/`test`/`build` (no regression, FR-2).
 - **AC-8** Probe errors (`gh` auth failure): no secrets list shown; notice states the error;
   Tier A not required (FR-8/FR-9).
-- **AC-5** `gh` missing: advisory with manual commands; nothing mutated, nothing thrown.
-- **AC-6** A `ci.yml` job rename without updating the shared constant fails a test (FR-3 drift pin).
 
 ## Out of scope
 
