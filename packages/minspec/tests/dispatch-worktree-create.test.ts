@@ -136,6 +136,42 @@ describe('AC-1: a dead owner\'s worktree still holds agent/issue-N', () => {
   });
 });
 
+describe('SPEC-384 task 2.4: a holder whose folder is gone defers, and nothing is removed', () => {
+  let other: string;
+  beforeEach(() => {
+    git(repo, 'worktree', 'add', '-q', '-b', BR, holder, 'origin/main');
+    commit(holder, 'earlier-work');
+    other = path.join(tmp, 'someone-elses-detached');
+    git(repo, 'worktree', 'add', '-q', '--detach', other, 'origin/main');
+    fs.rmSync(other, { recursive: true, force: true });
+  });
+
+  /** Records every launcher git call, so a removal that merely failed is still seen. */
+  const RECORD = 'launcher_git() { echo "LAUNCHER_GIT $*" >&2; git "$@"; }';
+
+  for (const [what, gone] of [
+    ['the holder folder is deleted', () => holder],
+    ['the whole base is gone', () => base],
+  ] as const) {
+    it(`${what}: declined as deferred, no worktree remove or prune, every registration kept`, () => {
+      fs.rmSync(gone(), { recursive: true, force: true });
+      const tip = git(repo, 'rev-parse', BR);
+      const r = dispatch([HOLDER_BLOCK, CREATE_BLOCK], RECORD);
+      expect(r.status, r.stderr).toBe(75);
+      expect(r.stdout).toMatch(/Standing down on #7 - deferred/);
+      expect(r.stdout).toContain(holder);
+      expect(r.stdout).toMatch(/FR-2 spec wording/);
+      expect(r.stdout).not.toMatch(/pruned -|CREATED/);
+      expect(r.stderr).not.toMatch(/worktree (remove|prune|add)/);
+      const list = git(repo, 'worktree', 'list', '--porcelain');
+      expect(list).toContain(`worktree ${holder}\n`);
+      expect(list).toContain(`worktree ${other}\n`);
+      expect(git(repo, 'rev-parse', BR)).toBe(tip);
+      expect(fs.existsSync(fresh)).toBe(false);
+    });
+  }
+});
+
 describe('AC-6: with no holder, the creation step runs as before', () => {
   it('new: the branch is made from origin/main at this session\'s path', () => {
     const r = dispatch([HOLDER_BLOCK, CREATE_BLOCK]);

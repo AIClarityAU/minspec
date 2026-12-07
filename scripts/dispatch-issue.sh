@@ -1486,14 +1486,11 @@ IFS=$'\t' read -r HOLDER_ACTION HOLDER_PATH HOLDER_REASON <<<"$HOLDER_PLAN"
 case "$HOLDER_ACTION" in
   none) ;;
   prune)
-    # The folder is gone: drop that ONE registration. Never a repository-wide
-    # `worktree prune`, which would also drop registrations this dispatch does not own.
-    launcher_git -C "$REPO_ROOT" worktree remove "$HOLDER_PATH" || {
-      echo "ERROR: could not drop the registration of the missing worktree $HOLDER_PATH holding $BRANCH (#3909)." >&2
-      exit 1
-    }
-    echo "Worktree holder of $BRANCH: pruned - its folder $HOLDER_PATH no longer exists, so its registration was dropped (#3909)."
-    HOLDER_ACTION="none"
+    # The folder is gone, but nothing is dropped yet (SPEC-384 task 2.4): the approved
+    # FR-2 text names a different command, so the targeted removal waits for task 3.2.
+    # Until then this arm only defers. It runs neither `worktree prune` nor `worktree remove`.
+    echo "Standing down on #$ISSUE - deferred: $BRANCH is held by the registration of $HOLDER_PATH, whose folder no longer exists. Dropping it waits for the FR-2 spec wording (SPEC-384 task 3.2), so it is left in place (#3909). Nothing was started."
+    exit_declined
     ;;
   reuse)
     # A dead dispatch's worktree: continue in it as it is (SPEC-384 D1 a). Its commits,

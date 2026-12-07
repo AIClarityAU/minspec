@@ -98,7 +98,9 @@ describe('issue_branch_holder_plan: every other holder state', () => {
     const { fields, r } = plan();
     expect(r.status, r.stderr).toBe(0);
     expect(fields).toEqual(['prune', holder]);
-    // The step dispatch-issue.sh runs for `prune` (launcher_git there; plain git here).
+    // Planning removes nothing, and neither does the dispatcher yet (SPEC-384 task 2.4).
+    expect(git(repo, 'worktree', 'list', '--porcelain')).toContain(holder);
+    // The targeted step task 3.2 will build reaches this one registration only.
     git(repo, 'worktree', 'remove', holder);
     const list = git(repo, 'worktree', 'list', '--porcelain');
     expect(list).not.toContain(holder);
@@ -607,10 +609,11 @@ describe('dispatch-issue.sh: the reuse path is settled before the point of no re
     expect(after).not.toMatch(/issue_branch_set_aside_artifacts|issue_branch_reuse_prepare/);
   });
 
-  it('a "pruned" line is printed only after the removal succeeded', () => {
-    const rm = src.indexOf('worktree remove "$HOLDER_PATH"');
-    const said = src.indexOf(': pruned - ');
-    expect(rm).toBeGreaterThan(-1);
-    expect(said).toBeGreaterThan(rm);
+  it('the holder step removes and prunes nothing, and never says "pruned" (SPEC-384 task 2.4)', () => {
+    const from = src.indexOf('case "$HOLDER_ACTION" in');
+    expect(from).toBeGreaterThan(-1);
+    const code = src.slice(from, claimed).replace(/^\s*#.*$/gm, '');
+    expect(code).not.toMatch(/launcher_git[^\n]*worktree (remove|prune)|git [^\n]*worktree (remove|prune)/);
+    expect(code).not.toMatch(/: pruned - /);
   });
 });

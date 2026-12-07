@@ -92,9 +92,10 @@ issue_branch_plan() {
 #
 #   none                     nobody holds the branch: create the worktree as before
 #   prune  <path>            the holder's folder is PROVEN gone (its nearest existing
-#                            parent is searchable, and git calls it prunable): drop that
-#                            one registration (`git worktree remove <path>`, never a
-#                            repository-wide prune)
+#                            parent is searchable, and git calls it prunable). The
+#                            dispatcher only defers on this for now: dropping that one
+#                            registration is SPEC-384 task 3.2, never a repository-wide
+#                            prune
 #   reuse  <path>            a dead dispatch's worktree: continue in it, as it is (D1 a)
 #   defer  <path>  <reason>  anything else: in flight, or not provably dead. Touch nothing.
 #
