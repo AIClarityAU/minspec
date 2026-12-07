@@ -147,6 +147,8 @@ answered otherwise, FR-5, FR-6 and AC-5 to AC-7 must be rewritten.
   keystroke on a document he has said he will not approve, a reversal of the narrowing in #630,
   and a conflict with DR-121.
 
+**Recorded selection:** A, no human sign-off on `tasks.md`; AI review then the DR-121 delegated merge (DR-057 section 5 still needs its "Amended by" note before Plan) - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **Q2. Where does the lane's pull request come from?**
 - **A (rec).** A branch keyed on the spec (for example `agent/tasks-SPEC-NNN`), opened with no
   closing keyword. It gives FR-8 a deterministic key, and a queue request has no issue number.
@@ -154,17 +156,23 @@ answered otherwise, FR-5, FR-6 and AC-5 to AC-7 must be rewritten.
 - B. Reuse `agent/issue-N` with a `Refs` body. Cost: someone must file or find an issue for
   every queued request.
 
+**Recorded selection:** A, a branch keyed on the spec, opened with no closing keyword - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **Q3. Who dequeues?** #735 describes publishing, and I found no consumer that runs the `tasks`
 role from the queue.
 - **A (rec).** This spec covers only the terminal (an entry point taking a spec directory); the
   consumer is a separate issue. Cost: the lane does nothing unattended until that is built.
 - B. Add the consumer here. Cost: a larger change that also needs claim, quota and retry rules.
 
+**Recorded selection:** A, this spec covers only the terminal; the consumer is a separate issue - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
+
 **Q4. What `status:` does a merged `tasks.md` carry?** The role writes `specifying`.
 - **A (rec).** Keep it. Nothing in this lane flips it. Cost: under Q1 A nothing ever approves
   the file, so `specifying` may read as still waiting. Plan must check what reads it.
 - B. Generate it as `planning`. Cost: changes the role's contract, and the label is true only
   after merge.
+
+**Recorded selection:** A, keep `status: specifying` - the recommended option, copied by an agent, not chosen by a human (founder decision, queue item clarsel, 2026-11-17; DR-123). Approving this spec ratifies it.
 
 ## Risks to check at Plan
 
