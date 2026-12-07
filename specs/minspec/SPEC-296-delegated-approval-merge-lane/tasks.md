@@ -156,7 +156,7 @@ Open section 1 as one pull request. It is dormant: grep shows no caller of the n
   pull-request list call appears in the log (a dropped `{ lane: true }` fails this). `--queue`
   with no `--merge` against a stub that exits non-zero on any non-GET request: exit 0, `would-*`
   lines printed, zero writes. `main(['--repo', R])` still exits 2.
-- [ ] **2.7 Live rehearsal report** (FR-16; AC-12).
+- [x] **2.7 Live rehearsal report** (FR-16; AC-12).
   *Files:* none committed. *Prerequisites:* 2.6. *Run:* `npx tsx scripts/alta-self-merge.ts
   --repo AIClarityAU/minspec --queue` with the App token, from a checkout at the build's base.
   Paste the outcome lines and the core-call count (rate-limit `remaining` before and after) into
