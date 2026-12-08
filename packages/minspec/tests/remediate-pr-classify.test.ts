@@ -18,6 +18,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { useShellTimeout } from './helpers/shell-timeout';
+import { pathWithoutTools } from './helpers/path-without-tool';
+import { COS_RUNNER_JOB_RECORD } from './fixtures/cos-runner-job';
 
 useShellTimeout();
 
@@ -53,7 +55,7 @@ describe('remediate-pr.sh --classify: scope gate (only automation branches)', ()
     expect(classify(branch, 'MERGEABLE', 'BLOCKED', 'ai-review:changes', 'no', 'no')).toBe('agent-remediate-review');
   });
 
-  // mg1210: the runner (cos.py) opens its PRs on `cos/<job>` branches. Before this they
+  // mg1210: the runner (~/.claude/scripts/cos-runner/cos-runner-job.sh) opens its PRs on `cos/<job>` branches. Before this they
   // fell outside the scope gate, so a cos/* PR with ai-review "changes requested" was
   // never remediated by anything.
   it.each(['cos/mg1210-1208', 'cos-am1210'])('accepts runner branch %s', (branch) => {
@@ -725,10 +727,12 @@ describe('remediate-pr.sh --derive-ai-review-bad: label OR red check (#4052)', (
 // The runner's own job records are the owner witness for cos/* instead. Every case here
 // builds its own fixture runner state in a temp dir; none reads the real runner.
 describe('remediate-pr.sh --runner-hold: a live runner job owns its cos/* branch (#4364)', () => {
-  // Field 22 of /proc/<pid>/stat (process start time), read the way the runner records
-  // proc_start: everything after the last ") " starts at field 3.
+  // proc_start as the PRODUCER records it (cos-runner-job.sh line ~163, `awk '{print $22}'
+  // /proc/<pid>/stat`): field 22 of a whitespace split of the whole line. The literal-line
+  // cases further down pin the script's reading against fixed values, so this helper is
+  // only a convenience for the real node process, not the proof.
   const procStart = (pid: number): string =>
-    fs.readFileSync(`/proc/${pid}/stat`, 'utf-8').replace(/^.*\) /s, '').split(' ')[19];
+    fs.readFileSync(`/proc/${pid}/stat`, 'utf-8').trim().split(/\s+/)[21];
 
   const mkRunner = (): string => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'remediate-runner-'));
@@ -771,8 +775,8 @@ describe('remediate-pr.sh --runner-hold: a live runner job owns its cos/* branch
     if (o.exited) fs.writeFileSync(path.join(d, 'exit'), '0\n');
   };
 
-  const hold = (branch: string, jobsDir: string | null): string => {
-    const env: NodeJS.ProcessEnv = { ...process.env };
+  const hold = (branch: string, jobsDir: string | null, extra: NodeJS.ProcessEnv = {}): string => {
+    const env: NodeJS.ProcessEnv = { ...process.env, ...extra };
     if (jobsDir === null) delete env.MINSPEC_RUNNER_JOBS_DIR;
     else env.MINSPEC_RUNNER_JOBS_DIR = jobsDir;
     return execFileSync('bash', [SCRIPT, '--runner-hold', branch], { encoding: 'utf-8', env }).trim();
@@ -859,6 +863,149 @@ describe('remediate-pr.sh --runner-hold: a live runner job owns its cos/* branch
       expect(hold(branch, path.join(jobs, 'nope'))).toBe('no');
     },
   );
+
+  // ── Skeptic finding on 293e0a17: the reader was only checked against invented records ──
+  // A fake /proc for the literal-stat cases (MINSPEC_PROC_DIR; default /proc).
+  const mkProc = (jobs: string, pid: number | string, statLine: string): string => {
+    const proc = path.join(jobs, '..', 'proc');
+    fs.mkdirSync(path.join(proc, String(pid)), { recursive: true });
+    fs.writeFileSync(path.join(proc, String(pid), 'stat'), `${statLine}\n`);
+    return proc;
+  };
+  const writeRecord = (jobs: string, id: string, body: string, done = false): string => {
+    const d = done ? path.join(jobs, 'done', id) : path.join(jobs, id);
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, 'job.json'), body);
+    return path.join(d, 'job.json');
+  };
+  // A stat line for comm "claude": field 22 (starttime) is 131123552, the real record's.
+  const STAT_PLAIN =
+    '2031377 (claude) S 2031300 2031377 2031377 0 -1 4194560 100 0 0 0 5 3 0 0 20 0 9 0 131123552 12345678 999 18446744073709551615';
+  // A stat line whose comm holds spaces and parens: "(a (b) c)". The kernel's field 22
+  // (starttime) is 55555555; a whitespace split (awk $22, what the producer records)
+  // lands on field 20 (num_threads) instead, which is 3.
+  const STAT_ODD =
+    '777 (a (b) c) S 1 777 777 0 -1 4194560 100 0 0 0 5 3 0 0 20 0 3 0 55555555 12345678 999 18446744073709551615';
+
+  it('control: the literal stat lines carry the field values the cases below assert', () => {
+    // Checked with awk itself, the producer's own reader, not with a helper of the script.
+    const awk22 = (line: string): string =>
+      execFileSync('awk', ['{print $22}'], { input: `${line}\n`, encoding: 'utf-8' }).trim();
+    expect(awk22(STAT_PLAIN)).toBe('131123552');
+    expect(awk22(STAT_ODD)).toBe('3');
+  });
+
+  it.each([
+    ['verbatim (compact)', (r: string) => r],
+    ['as the producer writes it (json.dump indent=1)', (r: string) => JSON.stringify(JSON.parse(r), null, 1)],
+  ])('PRODUCER-TRUE record, %s: a live job holds its cos branch', (_label, shape) => {
+    const jobs = mkRunner();
+    writeRecord(jobs, 'fix4363-1208', shape(COS_RUNNER_JOB_RECORD));
+    const proc = mkProc(jobs, 2031377, STAT_PLAIN);
+    const out = hold('cos/fix4363-1208', jobs, { MINSPEC_PROC_DIR: proc });
+    expect(out).toBe('yes: runner job fix4363-1208 is running on cos/fix4363-1208');
+  });
+
+  it('producer agreement: a comm with spaces and parens reads field 22 the way awk $22 does', () => {
+    // The producer recorded awk $22 ("3") for this process, and its own job_state calls it
+    // running by recomputing the same. The reader must agree, or a live job reads as not
+    // running and its branch is released (the push race, failing open).
+    const jobs = mkRunner();
+    const rec = { ...JSON.parse(COS_RUNNER_JOB_RECORD), id: 'odd1', pid: 777, proc_start: '3', branch: 'cos/odd1', cwd: path.join(jobs, '..', 'gone') };
+    writeRecord(jobs, 'odd1', JSON.stringify(rec, null, 1));
+    const proc = mkProc(jobs, 777, STAT_ODD);
+    expect(hold('cos/odd1', jobs, { MINSPEC_PROC_DIR: proc })).toBe('yes: runner job odd1 is running on cos/odd1');
+  });
+
+  it('control: a recorded start the producer would never write (the kernel field, not awk $22) is not a live match', () => {
+    const jobs = mkRunner();
+    const rec = { ...JSON.parse(COS_RUNNER_JOB_RECORD), id: 'odd2', pid: 777, proc_start: '55555555', branch: 'cos/odd2', cwd: path.join(jobs, '..', 'gone') };
+    writeRecord(jobs, 'odd2', JSON.stringify(rec, null, 1));
+    const proc = mkProc(jobs, 777, STAT_ODD);
+    expect(hold('cos/odd2', jobs, { MINSPEC_PROC_DIR: proc })).toBe('no');
+  });
+
+  it('control: the producer-true record, reaped and its worktree gone, holds nothing', () => {
+    const jobs = mkRunner();
+    const rec = { ...JSON.parse(COS_RUNNER_JOB_RECORD), cwd: path.join(jobs, '..', 'gone') };
+    writeRecord(jobs, 'fix4363-1208', JSON.stringify(rec, null, 1), true);
+    expect(hold('cos/fix4363-1208', jobs)).toBe('no');
+    expect(hold('cos/other', jobs)).toBe('no');
+  });
+
+  // Schema drift: an UNREAPED record not in the producer's shape holds EVERY cos/* PR,
+  // naming the record. Each case mutates the producer-true record one way.
+  const base = (): Record<string, unknown> => JSON.parse(COS_RUNNER_JOB_RECORD);
+  const drift: Array<[string, (r: Record<string, unknown>) => unknown]> = [
+    ['branch key renamed', (r) => { r.git_branch = r.branch; delete r.branch; return r; }],
+    ['branch key missing', (r) => { delete r.branch; return r; }],
+    ['branch not a string', (r) => { r.branch = 5; return r; }],
+    ['id missing', (r) => { delete r.id; return r; }],
+    ['id not a string', (r) => { r.id = 7; return r; }],
+    ['pid a string', (r) => { r.pid = '2031377'; return r; }],
+    ['pid a path', (r) => { r.pid = '../self'; return r; }],
+    ['pid fractional', (r) => { r.pid = 1.5; return r; }],
+    ['pid negative', (r) => { r.pid = -1; return r; }],
+    ['pid missing', (r) => { delete r.pid; return r; }],
+    ['proc_start a number', (r) => { r.proc_start = 131123552; return r; }],
+    ['proc_start empty', (r) => { r.proc_start = ''; return r; }],
+    ['proc_start not digits', (r) => { r.proc_start = '13x'; return r; }],
+    ['cwd missing', (r) => { delete r.cwd; return r; }],
+    ['not an object', (r) => [r]],
+  ];
+  it.each(drift)('schema drift (%s) in an unreaped record holds every cos/* PR, naming the record', (_l, mutate) => {
+    const jobs = mkRunner();
+    const f = writeRecord(jobs, 'drift1', JSON.stringify(mutate(base()), null, 1));
+    for (const b of ['cos/fix4363-1208', 'cos/unrelated', 'cos-x']) {
+      const out = hold(b, jobs);
+      expect(out).toMatch(/^yes: /);
+      expect(out).toContain(f);
+    }
+  });
+
+  it('schema drift in a REAPED record that names the branch holds that branch (renamed key never releases)', () => {
+    const jobs = mkRunner();
+    const r = base();
+    r.git_branch = r.branch;
+    delete r.branch;
+    const f = writeRecord(jobs, 'fix4363-1208', JSON.stringify(r, null, 1), true);
+    const out = hold('cos/fix4363-1208', jobs);
+    expect(out).toMatch(/^yes: /);
+    expect(out).toContain(f);
+  });
+
+  it('control: a damaged REAPED record that does not name the branch holds nothing else', () => {
+    const jobs = mkRunner();
+    writeRecord(jobs, 'old', '{"id": "old", "pid": "x"', true);
+    expect(hold('cos/fix4363-1208', jobs)).toBe('no');
+  });
+
+  it('control: branch null (a job with no worktree) is in the producer shape and holds nothing', () => {
+    const jobs = mkRunner();
+    const r = { ...base(), branch: null, worktree: null, cwd: path.join(jobs, '..', 'gone') };
+    writeRecord(jobs, 'nobranch', JSON.stringify(r, null, 1));
+    expect(hold('cos/fix4363-1208', jobs)).toBe('no');
+  });
+
+  it.each(['agent/issue-1', 'fix/489-x', 'feat/thing', 'fix-886-x'])(
+    'control: %s is unaffected by a drifted runner record',
+    (branch) => {
+      const jobs = mkRunner();
+      writeRecord(jobs, 'drift2', JSON.stringify({ ...base(), branch: undefined, git_branch: branch }, null, 1));
+      expect(hold(branch, jobs)).toBe('no');
+    },
+  );
+
+  it('an internal command failing (jq absent) still prints one line and exits 0, holding', () => {
+    const jobs = mkRunner();
+    writeRecord(jobs, 'fix4363-1208', COS_RUNNER_JOB_RECORD);
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'remediate-nojq-'));
+    const noJq = pathWithoutTools(['jq'], process.env.PATH ?? '', scratch);
+    // execFileSync throws on a non-zero exit, so returning at all proves exit 0.
+    const out = hold('cos/fix4363-1208', jobs, { PATH: noJq });
+    expect(out.split('\n')).toHaveLength(1);
+    expect(out).toMatch(/^yes: /);
+  });
 
   it('the drain wires the runner hold into the owner gate, for cos/* only, before classifying', () => {
     const code = fs.readFileSync(SCRIPT, 'utf-8');

@@ -123,7 +123,7 @@ MAX_CRASHES="${MINSPEC_REMEDIATE_MAX_CRASHES:-2}"
 # automation branches; it still requires one of the three prefixes followed by a
 # real delimiter, so it never over-matches human branches like `fixture-…` (the
 # char after `fix` there is a letter, not `/` or `-`).
-# mg1210: `cos` is the runner's (~/.claude/scripts/cos.py) branch prefix (cos/<job>).
+# mg1210: `cos` is the runner's (~/.claude/scripts/cos-runner/cos-runner-job.sh) branch prefix (cos/<job>).
 # Those PRs carry no issue number, so the issue-lease owner gate cannot see a live runner
 # job still pushing to its own cos/ branch; runner_hold below is their owner witness (#4364).
 AUTOMATION_BRANCH_RE='^(agent|fix|feat|cos)[/-]'
@@ -163,9 +163,12 @@ same_repo() {
 
 # ── Runner owner witness for cos/* branches (#4364) ────────────────────────────
 # The SPEC-044 FR-6/INV-4 owner gate asks issue-lease.sh about the work ITEM a branch
-# names. A cos/<job> branch (the runner, ~/.claude/scripts/cos.py) names no issue, so
-# that gate saw nothing and the drain could push to a branch a live runner job is still
-# pushing to. The runner's own job records are the witness instead:
+# names. A cos/<job> branch names no issue, so that gate saw nothing and the drain could
+# push to a branch a live runner job is still pushing to. The runner's own job records are
+# the witness instead. Their producer is ~/.claude/scripts/cos-runner/cos-runner-job.sh
+# (outside this repo): job.json at its line ~451-455, proc_start at line ~163 as
+# `awk '{print $22}' /proc/<pid>/stat`. A real record is the test fixture
+# packages/minspec/tests/fixtures/cos-runner-job.ts.
 #   <jobs>/<id>/job.json        an unreaped job: { id, pid, proc_start, cwd, branch, ... }
 #   <jobs>/<id>/exit            present once the job has finished
 #   <jobs>/done/<id>/job.json   a reaped job (its worktree is left as it was)
@@ -187,14 +190,34 @@ same_repo() {
 # with a reason naming the witness (invariant 2: fail closed and visibly). Only cos/*
 # branches ever reach this; every other branch returns "no" without reading anything.
 #
-# runner_hold <branch> -> prints "no" or "yes: <reason>". Never fails.
-_proc_start_of() {  # field 22 of /proc/<pid>/stat; parsed after the last ") " (comm may hold spaces)
-  local stat
-  stat=$(cat "/proc/$1/stat" 2>/dev/null) || return 1
-  stat="${stat##*) }"
-  local -a f
-  read -r -a f <<<"$stat"
-  printf '%s' "${f[19]:-}"
+# Schema drift (#4363 Skeptic): a record that parses but is not in the producer's shape
+# (a key renamed or missing, a wrong type) would match no branch and silently release it.
+# So every UNREAPED record, and any reaped record that names the branch, must be in the
+# shape _RUNNER_JOB_SHAPE checks, or the branch is HELD naming that record. An unreaped
+# drifted record holds every cos/* PR: a rename hits every new record at once.
+#
+# runner_hold <branch> -> prints exactly one line, "no" or "yes: <reason>", and returns 0.
+# A failing internal command reads as a hold or as "not running", never as an error
+# return (tested for jq absent); a caller under `set -e` is not aborted by it.
+_RUNNER_JOB_SHAPE='type == "object"
+  and (.id | type) == "string"
+  and (.pid | type) == "number" and (.pid | tostring | test("^[0-9]+$"))
+  and (.proc_start | type) == "string" and (.proc_start | test("^[0-9]+$"))
+  and has("branch") and ((.branch | type) == "string" or .branch == null)
+  and (.cwd | type) == "string"'
+
+_runner_record_ok() {  # $1 = a job.json; status 0 only when it parses AND is in the producer's shape
+  jq -e "$_RUNNER_JOB_SHAPE" "$1" >/dev/null 2>&1
+}
+
+# proc_start exactly as the producer computes it (cos-runner-job.sh line ~163): awk $22,
+# a WHITESPACE split of the whole stat line. For a comm with spaces that is not the
+# kernel's starttime field, but it is the value the producer recorded and recomputes to
+# call a job running; reading it any other way would disagree for that process and
+# release a live job's branch. MINSPEC_PROC_DIR (default /proc) is the test seam.
+_proc_start_of() {
+  [[ "$1" =~ ^[0-9]+$ ]] || return 1
+  awk '{print $22}' "${MINSPEC_PROC_DIR:-/proc}/$1/stat" 2>/dev/null
 }
 
 _worktree_head() {  # prints the HEAD line of the worktree at $1; status 1 = no worktree, 2 = unreadable
@@ -238,6 +261,8 @@ runner_hold() {
     d="${d%/}"
     [[ "${d##*/}" == "done" ]] && continue
     [[ -r "$d/job.json" ]] || { echo "yes: runner job dir $d has no readable job.json (a job starting?)"; return 0; }
+    _runner_record_ok "$d/job.json" \
+      || { echo "yes: runner job record $d/job.json is not in the runner's job shape (id, pid, proc_start, branch, cwd); holding every cos/* branch"; return 0; }
   done
   # Candidate records: only files that mention the branch are parsed, so one damaged old
   # record elsewhere never holds every cos/* PR. grep status 2 = a file it could not read.
@@ -258,6 +283,9 @@ runner_hold() {
     [[ -n "$out" ]] && mapfile -t cands <<<"$out"
   fi
   for f in "${cands[@]}"; do
+    if ! _runner_record_ok "$f"; then
+      echo "yes: runner job record $f names $branch but is not in the runner's job shape (id, pid, proc_start, branch, cwd)"; return 0
+    fi
     if ! rec=$(jq -er --arg b "$branch" \
         'if (.branch // "") == $b then [(.id // ""), ((.pid // "")|tostring), ((.proc_start // "")|tostring), (.cwd // "")] | @tsv else "-" end' \
         "$f" 2>/dev/null); then
