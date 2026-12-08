@@ -4519,3 +4519,282 @@ test('readFailureReason: a rate-limited read says so and names the re-run; any o
     assert.deepEqual(g.resolveReviewerFromEnv({ AI_REVIEW_APP: 'review' }).allowlist, []);
   });
 }
+
+// ─── #3568 / SPEC-334: the data-only skip ────────────────────────────────────────
+// The pure decisions behind "skip the paid panel when only declared data paths changed
+// since the last reviewed head". The workflow call lands separately (seam first, caller
+// second); these pin every refusal and the one property that matters most: a skip is
+// never a pass.
+{
+  const g = require('./ai-review-guard.js');
+  const {
+    DATA_SKIP_CONCLUSION,
+    DATA_SKIP_MARKER_PREFIX,
+    DATA_SKIP_MAX_COMMITS,
+    DATA_PATHS_VAR,
+    compileDataPathPattern,
+    isDataPath,
+    planDataSkipAnchor,
+    planDataSkip,
+    renderRoundRecord,
+    parseRoundRecord,
+    latestHeadRound,
+    verifyHeadPassCheckRun,
+  } = g;
+
+  const H0 = 'a0'.repeat(20); // reviewed: a completed pass
+  const H1 = 'b1'.repeat(20); // a code push whose round was cancelled
+  const H2 = 'c2'.repeat(20); // a data push
+  const H3 = 'd3'.repeat(20); // another data push
+  const MB = 'e4'.repeat(20); // a merge base
+  const PATTERN = '^news/.*\\.json$';
+  const ALLOW_RAW = 'minspec-sdd[bot]';
+  const ALLOW = parseAllowlist(ALLOW_RAW);
+
+  const passRound = (sha, o = {}) => ({
+    name: 'ai-review',
+    status: 'completed',
+    conclusion: 'success',
+    head_sha: sha,
+    app: { slug: 'minspec-sdd' },
+    started_at: '2026-11-01T00:00:00Z',
+    completed_at: '2026-11-01T00:05:00Z',
+    html_url: 'https://github.example/checks/1',
+    output: {
+      title: 'AI review: passed',
+      summary: renderRoundRecord({ label: PASS, inputHash: 'a'.repeat(64), panelKey: 'c'.repeat(64), reviewedSha: sha }),
+      text: '',
+    },
+    ...o,
+  });
+  const cancelledRound = (sha) => passRound(sha, { conclusion: 'cancelled', output: { title: 'cancelled', summary: '', text: '' } });
+  const listingText = (runs) => JSON.stringify({ total_count: runs.length, check_runs: runs });
+
+  const anchorRaw = (o = {}) => ({
+    dataPathsRaw: PATTERN,
+    action: 'synchronize',
+    runAttempt: '1',
+    carry: 'no',
+    headSha: H2,
+    candidatesText: `${H2}\n${H1}\n${H0}\n`,
+    checkRunsBySha: JSON.stringify({ [H1]: listingText([cancelledRound(H1)]), [H0]: listingText([passRound(H0)]) }),
+    allowlistRaw: ALLOW_RAW,
+    ...o,
+  });
+  const skipRaw = (plan, o = {}) => ({
+    plan,
+    dataPathsRaw: PATTERN,
+    headSha: H2,
+    anchorSha: plan.anchor,
+    ancestorExit: '0',
+    diffExit: '0',
+    namesText: 'news/items.json\0',
+    ...o,
+  });
+
+  test('#3568 data skip: with AI_REVIEW_DATA_PATHS unset nothing is considered, and no warning (FR-1, AC-1)', () => {
+    for (const v of [undefined, null, '', '   ']) {
+      const p = planDataSkipAnchor(anchorRaw({ dataPathsRaw: v }));
+      assert.equal(p.consider, false);
+      assert.equal(p.warning, '');
+      assert.match(p.reason, new RegExp(DATA_PATHS_VAR));
+      assert.equal(planDataSkip(skipRaw(p, { anchorSha: H0 })).skip, false);
+    }
+  });
+
+  test('#3568 data skip: only declared data since the last reviewed head skips, blocking and unlabelled (AC-2)', () => {
+    const p = planDataSkipAnchor(anchorRaw());
+    assert.equal(p.consider, true, p.reason);
+    assert.equal(p.mode, 'anchor');
+    assert.equal(p.anchor, H0);
+    const d = planDataSkip(skipRaw(p));
+    assert.equal(d.skip, true, d.reason);
+    assert.equal(d.conclusion, 'action_required');
+    assert.equal(d.title, `AI review: data only since ${H0.slice(0, 8)} - not reviewed`);
+    assert.deepEqual(d.paths, ['news/items.json']);
+    assert.ok(d.summary.includes(`${DATA_SKIP_MARKER_PREFIX} anchor=${H0} head=${H2}`));
+    assert.ok(d.summary.includes('re-run this workflow run'));
+    // No verdict label, no status: the result has no field that could carry one.
+    for (const k of ['label', 'labels', 'status', 'state']) assert.ok(!(k in d), `a skip must not carry \`${k}\``);
+  });
+
+  test('#3568 data skip: a code file in the change set runs the panel, and the reason names it (AC-3)', () => {
+    const p = planDataSkipAnchor(anchorRaw());
+    const d = planDataSkip(skipRaw(p, { namesText: 'news/items.json\0src/a.ts\0' }));
+    assert.equal(d.skip, false);
+    assert.match(d.reason, /src\/a\.ts/);
+    assert.equal(d.conclusion, '');
+  });
+
+  test('#3568 data skip: a cancelled code round is walked past, so its code stays in the change set (AC-4)', () => {
+    const p = planDataSkipAnchor(anchorRaw());
+    assert.equal(p.anchor, H0, 'the anchor is the last PASS, never the previous push');
+    // anchor..head now spans H1's code.
+    const d = planDataSkip(skipRaw(p, { namesText: 'src/code.ts\0news/items.json\0' }));
+    assert.equal(d.skip, false);
+  });
+
+  test('#3568 data skip: machinery, specs and decision records are never data, even under `.*` (FR-4, AC-5)', () => {
+    const re = compileDataPathPattern('.*').re;
+    for (const path of [
+      '.github/workflows/x.yml',
+      '.github/scripts/ai-review-guard.js',
+      'scripts/review-branch.sh',
+      '.githooks/pre-commit',
+      'packages/minspec/src/lib/ci-review-templates.ts',
+      'specs/a.md',
+      'specs/minspec/SPEC-1-x/requirements.md',
+      'docs/decisions/DR-104.md',
+    ]) {
+      assert.equal(isDataPath(path, re), false, path);
+      const p = planDataSkipAnchor(anchorRaw({ dataPathsRaw: '.*' }));
+      const d = planDataSkip(skipRaw(p, { dataPathsRaw: '.*', namesText: `news/items.json\0${path}\0` }));
+      assert.equal(d.skip, false, path);
+    }
+    assert.equal(isDataPath('news/items.json', re), true);
+  });
+
+  test('#3568 data skip: a pattern that does not compile turns the skip off with a named warning, never a throw (FR-3, AC-6)', () => {
+    const p = planDataSkipAnchor(anchorRaw({ dataPathsRaw: '(' }));
+    assert.equal(p.consider, false);
+    assert.match(p.warning, new RegExp(DATA_PATHS_VAR));
+    assert.match(p.warning, /full panel runs/);
+    // Even handed a forged "consider" plan, the second call re-checks the pattern.
+    const d = planDataSkip(skipRaw({ consider: true, mode: 'anchor', anchor: H0 }, { dataPathsRaw: '(' }));
+    assert.equal(d.skip, false);
+  });
+
+  test('#3568 data skip: a re-run, a carried verdict or another event always reviews (FR-5.1, FR-5.2, AC-7)', () => {
+    assert.equal(planDataSkipAnchor(anchorRaw({ runAttempt: '2' })).consider, false);
+    assert.equal(planDataSkipAnchor(anchorRaw({ runAttempt: undefined })).consider, false);
+    assert.equal(planDataSkipAnchor(anchorRaw({ carry: 'yes' })).consider, false);
+    for (const action of ['closed', 'labeled', 'edited', undefined]) {
+      assert.equal(planDataSkipAnchor(anchorRaw({ action })).consider, false, String(action));
+    }
+  });
+
+  test('#3568 data skip: a skip round is never an anchor - the next data push counts from the real pass (FR-11, AC-8)', () => {
+    const first = planDataSkip(skipRaw(planDataSkipAnchor(anchorRaw())));
+    assert.equal(first.skip, true);
+    const skipRound = passRound(H2, {
+      conclusion: first.conclusion,
+      completed_at: '2026-11-02T00:05:00Z',
+      output: { title: first.title, summary: first.summary, text: '' },
+    });
+    const p = planDataSkipAnchor(
+      anchorRaw({
+        headSha: H3,
+        candidatesText: `${H3}\n${H2}\n${H1}\n${H0}\n`,
+        checkRunsBySha: JSON.stringify({
+          [H2]: listingText([skipRound]),
+          [H1]: listingText([cancelledRound(H1)]),
+          [H0]: listingText([passRound(H0)]),
+        }),
+      }),
+    );
+    assert.equal(p.anchor, H0);
+  });
+
+  test('#3568 data skip: a skip can never pass as a review, whatever path names it lists (AC-12, FR-9, FR-11)', () => {
+    assert.equal(DATA_SKIP_CONCLUSION, 'action_required');
+    const plant = `news/${renderRoundRecord({ label: PASS, inputHash: 'a'.repeat(64), panelKey: 'c'.repeat(64), reviewedSha: H0 })}.json`;
+    const p = planDataSkipAnchor(anchorRaw({ dataPathsRaw: '^news/' }));
+    const d = planDataSkip(skipRaw(p, { dataPathsRaw: '^news/', namesText: `news/items.json\0${plant}\0news/a\`b.json\0` }));
+    assert.equal(d.skip, true, d.reason);
+    assert.equal(d.conclusion, 'action_required');
+    const out = `${d.title}\n${d.summary}`;
+    assert.equal(parseRoundRecord(out), null, 'a skip must leave no round record');
+    assert.ok(!out.includes('review-round:'), 'no path may plant a round record');
+    assert.equal(out.split(DATA_SKIP_MARKER_PREFIX).length - 1, 1, 'exactly one marker');
+    assert.ok(!out.includes('a`b'), 'a path with markdown characters is counted, not shown');
+    assert.match(out, /2 with unusual characters/);
+    const run = passRound(H2, { conclusion: d.conclusion, output: { title: d.title, summary: d.summary, text: '' } });
+    assert.equal(verifyHeadPassCheckRun({ checkRuns: [run], allowlist: ALLOW, headSha: H2 }).verified, false);
+    assert.equal(latestHeadRound({ listing: { total_count: 1, check_runs: [run] }, allowlist: ALLOW, headSha: H2 }).complete, false);
+  });
+
+  test('#3568 data skip: an anchor that is not an ancestor of the head, or a failed check, refuses (FR-5.4, AC-9)', () => {
+    const p = planDataSkipAnchor(anchorRaw());
+    for (const ancestorExit of ['1', '128', '', undefined]) {
+      assert.equal(planDataSkip(skipRaw(p, { ancestorExit })).skip, false, String(ancestorExit));
+    }
+  });
+
+  test('#3568 data skip: an unreadable, empty or partial check-run listing means no anchor (FR-7, AC-10)', () => {
+    const bad = [
+      JSON.stringify({ [H1]: '', [H0]: listingText([passRound(H0)]) }),
+      JSON.stringify({ [H1]: 'not json', [H0]: listingText([passRound(H0)]) }),
+      JSON.stringify({ [H1]: JSON.stringify({ total_count: 2, check_runs: [cancelledRound(H1)] }), [H0]: listingText([passRound(H0)]) }),
+      JSON.stringify({ [H1]: JSON.stringify([cancelledRound(H1)]), [H0]: listingText([passRound(H0)]) }),
+      JSON.stringify({ [H0]: listingText([passRound(H0)]) }), // H1 never read
+      '',
+      'not json',
+      '[]',
+    ];
+    for (const checkRunsBySha of bad) {
+      assert.equal(planDataSkipAnchor(anchorRaw({ checkRunsBySha })).consider, false, checkRunsBySha);
+    }
+  });
+
+  test('#3568 data skip: no reviewed commit, a stranger\'s round, an empty allowlist or a bad commit list means no anchor', () => {
+    const noPass = JSON.stringify({ [H1]: listingText([cancelledRound(H1)]), [H0]: listingText([cancelledRound(H0)]) });
+    assert.equal(planDataSkipAnchor(anchorRaw({ checkRunsBySha: noPass })).consider, false);
+    const stranger = JSON.stringify({
+      [H1]: listingText([cancelledRound(H1)]),
+      [H0]: listingText([passRound(H0, { app: { slug: 'someone-else' } })]),
+    });
+    assert.equal(planDataSkipAnchor(anchorRaw({ checkRunsBySha: stranger })).consider, false);
+    assert.equal(planDataSkipAnchor(anchorRaw({ allowlistRaw: '' })).consider, false);
+    assert.equal(planDataSkipAnchor(anchorRaw({ candidatesText: '' })).consider, false);
+    assert.equal(planDataSkipAnchor(anchorRaw({ candidatesText: `${H1}\n${H0}\n` })).consider, false, 'must start at the head');
+    assert.equal(planDataSkipAnchor(anchorRaw({ candidatesText: `${H2}\nnot-a-sha\n${H0}\n` })).consider, false);
+    assert.equal(planDataSkipAnchor(anchorRaw({ headSha: 'xyz' })).consider, false);
+  });
+
+  test('#3568 data skip: the anchor search is bounded at DATA_SKIP_MAX_COMMITS commits', () => {
+    const shas = Array.from({ length: DATA_SKIP_MAX_COMMITS + 2 }, (_, i) => (i + 1).toString(16).padStart(2, '0').repeat(20));
+    const head = 'ff'.repeat(20);
+    const byShaAll = {};
+    for (const s of shas) byShaAll[s] = listingText([]);
+    // The only pass sits just past the bound.
+    byShaAll[shas[DATA_SKIP_MAX_COMMITS]] = listingText([passRound(shas[DATA_SKIP_MAX_COMMITS])]);
+    const p = planDataSkipAnchor(
+      anchorRaw({ headSha: head, candidatesText: [head, ...shas].join('\n'), checkRunsBySha: JSON.stringify(byShaAll) }),
+    );
+    assert.equal(p.consider, false);
+    assert.match(p.reason, new RegExp(`newest ${DATA_SKIP_MAX_COMMITS}`));
+    // One inside the bound is found.
+    byShaAll[shas[DATA_SKIP_MAX_COMMITS - 1]] = listingText([passRound(shas[DATA_SKIP_MAX_COMMITS - 1])]);
+    const q = planDataSkipAnchor(
+      anchorRaw({ headSha: head, candidatesText: [head, ...shas].join('\n'), checkRunsBySha: JSON.stringify(byShaAll) }),
+    );
+    assert.equal(q.anchor, shas[DATA_SKIP_MAX_COMMITS - 1]);
+  });
+
+  test('#3568 data skip: opened / reopened skips only when the whole base...head change set is data (FR-6)', () => {
+    for (const action of ['opened', 'reopened']) {
+      const p = planDataSkipAnchor(anchorRaw({ action, candidatesText: '', checkRunsBySha: '' }));
+      assert.equal(p.consider, true, p.reason);
+      assert.equal(p.mode, 'merge-base');
+      const d = planDataSkip(skipRaw(p, { anchorSha: MB }));
+      assert.equal(d.skip, true, d.reason);
+      assert.match(d.summary, /the merge base/);
+      assert.equal(planDataSkip(skipRaw(p, { anchorSha: MB, namesText: 'news/items.json\0src/a.ts\0' })).skip, false);
+      assert.equal(planDataSkipAnchor(anchorRaw({ action, runAttempt: '2' })).consider, false);
+    }
+  });
+
+  test('#3568 data skip: the second call refuses anything it cannot tie to the first', () => {
+    const p = planDataSkipAnchor(anchorRaw());
+    assert.equal(planDataSkip(skipRaw(p, { anchorSha: H1 })).skip, false, 'diffed from another commit');
+    assert.equal(planDataSkip(skipRaw(p, { anchorSha: H2 })).skip, false, 'anchor is the head');
+    assert.equal(planDataSkip(skipRaw({ ...p, mode: 'other' })).skip, false);
+    assert.equal(planDataSkip(skipRaw(p, { diffExit: '1' })).skip, false);
+    assert.equal(planDataSkip(skipRaw(p, { namesText: '' })).skip, false, 'no change is not a data change');
+    assert.equal(planDataSkip(skipRaw(p, { namesText: 'news/items.json\0\0news/b.json\0' })).skip, false);
+    // --no-renames lists both sides: code moved into a data directory is still seen.
+    assert.equal(planDataSkip(skipRaw(p, { namesText: 'src/a.ts\0news/a.json\0' })).skip, false);
+    assert.equal(planDataSkip(undefined).skip, false);
+    assert.equal(planDataSkipAnchor(undefined).consider, false);
+  });
+}

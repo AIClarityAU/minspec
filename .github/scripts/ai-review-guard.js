@@ -1559,6 +1559,278 @@ function planVerdictCarry(raw) {
   };
 }
 
+// ─── Data-only skip (#3568, SPEC-334) ────────────────────────────────────────────
+//
+// WHAT IT IS FOR. An adopter's unattended job commits generated data (say
+// `news/items.json`) every day to a branch behind a long-lived pull request. Each push
+// is a `synchronize`, the verdict carry above declines it (the diff changed), and the
+// whole panel re-reads the whole pull request to look at JSON. This lets the adopter
+// declare data paths in the repo variable AI_REVIEW_DATA_PATHS; when every file changed
+// since the LAST REVIEWED head is data, the voters do not run.
+//
+// A SKIP IS NEVER A PASS. It posts the `ai-review` check as `action_required`, the
+// "not reviewed, re-run to review" conclusion a quota-blocked round already uses. Not
+// `neutral`: GitHub counts `neutral` as passing a required check, and `ai-review` is
+// the required check MinSpec advises, so a neutral skip would let the declared pattern
+// merge code unreviewed (SPEC-334 Clarify Decision 1). It applies no verdict label and
+// no `ai-review/pass` status, and it leaves no round record, so it can never be carried
+// and never anchor a later skip. What it saves is one full round per data push; what it
+// costs is one re-run before merge, when the head is a skip.
+//
+// IS IT LIVE? Only once ai-review.yml calls `planDataSkipAnchor` and `planDataSkip`.
+// That is a workflow edit, which the review App cannot push, and it has to land AFTER
+// this module is on the base branch (the "seam first, caller second" order above).
+// Search ai-review.yml for `planDataSkip`; no caller means every push is still
+// reviewed in full, whatever the variable says.
+//
+// THE ANCHOR. The skip counts from the newest pull-request commit whose latest
+// `ai-review` round is a completed, allowlisted, recorded pass - latestHeadRound, the
+// rule the carry uses, so this is not a second, softer way in. Never the previous push:
+// a data push that cancelled an in-flight code review (cancel-in-progress) would
+// otherwise hide that code. A commit whose latest round is a skip, a `changes`, a
+// cancelled or a running round is walked past, which only ever moves the anchor
+// OLDER, and an older anchor only widens the change set that must all be data.
+//
+// TWO CALLS, ONE STEP OF GIT BETWEEN THEM. planDataSkipAnchor picks the anchor from
+// `git rev-list` output and the check-runs API responses, passed through unread. The
+// step then runs two git commands against that anchor - `merge-base --is-ancestor` and
+// `diff --name-only --no-renames -z` - and hands their raw output to planDataSkip,
+// which decides. A failed command arrives as a non-zero exit or empty text, and both
+// are a refusal. Every refusal means the full panel runs.
+
+/** Conclusion a skip posts. `action_required` blocks a required check; see above. */
+const DATA_SKIP_CONCLUSION = 'action_required';
+/** Marker on a skip's check-run output, so a reader can tell it from a voter round. */
+const DATA_SKIP_MARKER_PREFIX = 'data-skip:v1';
+/** How many pull-request commits, newest first, the anchor search reads at most. */
+const DATA_SKIP_MAX_COMMITS = 20;
+/** How many matched paths the skip summary lists before it says "and N more". */
+const DATA_SKIP_MAX_LISTED_PATHS = 50;
+/** The repo variable an adopter sets. Named in every warning about it. */
+const DATA_PATHS_VAR = 'AI_REVIEW_DATA_PATHS';
+/**
+ * Paths that are never data, whatever the pattern says (SPEC-334 FR-4): a change under
+ * specs/ or docs/decisions/ changes the approval facts the voters are given. Machinery
+ * is excluded by MACHINERY_PATH_RE, the pinned copy of the canonical predicate.
+ */
+const NEVER_DATA_RE = /^(?:specs|docs\/decisions)\//;
+/**
+ * Characters a path may hold and still be printed in the skip summary. No colon, so no
+ * file name can plant a `review-round:` record or a `data-skip:` marker in the output
+ * (FR-11); no backtick, bracket, angle bracket, pipe or newline, so none can inject
+ * markdown. A path outside it is counted, not shown.
+ */
+const DATA_SKIP_PRINTABLE_PATH_RE = /^[A-Za-z0-9._\/@+=,-]{1,300}$/;
+
+/**
+ * Compile the adopter's pattern. Empty or unset is OFF, and says so. A pattern that does
+ * not compile is OFF with `warning` set, so the step can emit a visible `::warning` and
+ * the full panel runs (FR-3). No flags: no `g` (lastIndex state), no `i`.
+ */
+function compileDataPathPattern(raw) {
+  const src = String(raw == null ? '' : raw).trim();
+  if (src === '') {
+    return { ok: false, warning: '', re: null, reason: `${DATA_PATHS_VAR} is not set, so no data-only skip is considered` };
+  }
+  try {
+    return { ok: true, warning: '', re: new RegExp(src), reason: '' };
+  } catch (e) {
+    const why = String((e && e.message) || 'it does not compile').replace(/[\r\n]+/g, ' ').slice(0, 200);
+    const warning = `${DATA_PATHS_VAR} is not a valid JavaScript regular expression (${why}), so no data-only skip is considered and the full panel runs`;
+    return { ok: false, warning, re: null, reason: warning };
+  }
+}
+
+/** Is one repo-relative path data? Pattern match, and never machinery, specs or DRs. */
+function isDataPath(path, re) {
+  if (typeof path !== 'string' || path === '' || !(re instanceof RegExp)) return false;
+  if (MACHINERY_PATH_RE.test(path) || NEVER_DATA_RE.test(path)) return false;
+  try {
+    return re.test(path);
+  } catch (_) {
+    return false;
+  }
+}
+
+function parseJsonOrNull(text) {
+  try {
+    return JSON.parse(String(text == null ? '' : text));
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
+ * First call: decide whether a skip is even considered, and from which commit.
+ *
+ * Raw input, read here and nowhere else:
+ *   dataPathsRaw     vars.AI_REVIEW_DATA_PATHS (never a file from the pull request, FR-2)
+ *   action           the pull_request event action
+ *   runAttempt       github.run_attempt; anything but 1 always reviews (FR-5.2)
+ *   carry            steps.carry.outputs.carry; `yes` always wins (FR-5.1)
+ *   headSha          the head under review
+ *   candidatesText   `git rev-list --topo-order --max-count=<DATA_SKIP_MAX_COMMITS + 1> <head> ^<base>`:
+ *                    the pull request's own commits, newest first, head included
+ *   checkRunsBySha   JSON object, commit sha → that commit's check-runs API response
+ *                    text exactly as GitHub returned it (one request, per_page =
+ *                    CHECK_RUNS_PAGE_SIZE). Needed for each candidate after the head,
+ *                    in order, up to and including the anchor; the step may stop
+ *                    fetching once it has one.
+ *   allowlistRaw     AI_REVIEW_BOT_LOGINS
+ *
+ * Returns `{ consider, mode, anchor, warning, reason }`. mode `anchor`: diff from
+ * `anchor`. mode `merge-base` (opened / reopened, FR-6): the step computes
+ * `git merge-base <base> <head>` and passes it to planDataSkip as the anchor.
+ */
+function planDataSkipAnchor(raw) {
+  const o = raw && typeof raw === 'object' ? raw : {};
+  const no = (reason, warning = '') => ({ consider: false, mode: '', anchor: '', warning, reason });
+  const pat = compileDataPathPattern(o.dataPathsRaw);
+  if (!pat.ok) return no(pat.reason, pat.warning);
+  if (String(o.carry).trim() === 'yes') {
+    return no('the verdict was carried, which is a real pass on unchanged input and always wins over a skip');
+  }
+  if (String(o.runAttempt).trim() !== '1') {
+    return no('this is a re-run of the workflow, which always gets a fresh review');
+  }
+  const headSha = o.headSha;
+  if (!isCommitSha(headSha)) return no('the head commit under review is not known');
+  if (o.action === 'opened' || o.action === 'reopened') {
+    return {
+      consider: true,
+      mode: 'merge-base',
+      anchor: '',
+      warning: '',
+      reason: 'a newly opened pull request is skipped only if its whole change set is data',
+    };
+  }
+  if (o.action !== 'synchronize') return no(`a '${sanitizeLogin(o.action)}' event never skips`);
+
+  const lines = String(o.candidatesText == null ? '' : o.candidatesText)
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l !== '');
+  if (lines.length === 0) return no("the pull request's commits could not be listed");
+  if (!lines.every(isCommitSha)) return no("the pull request's commit list could not be read");
+  if (lines[0] !== headSha) {
+    return no("the pull request's commit list does not start at the head under review");
+  }
+  const allowlist = parseAllowlist(o.allowlistRaw);
+  if (allowlist.length === 0) {
+    return no('the reviewer allowlist (AI_REVIEW_BOT_LOGINS) is empty, so no review round can be attributed to the reviewer');
+  }
+  const bySha = parseJsonOrNull(o.checkRunsBySha);
+  if (!bySha || typeof bySha !== 'object' || Array.isArray(bySha)) {
+    return no('the review rounds on earlier commits could not be read');
+  }
+  const candidates = lines.slice(1, 1 + DATA_SKIP_MAX_COMMITS);
+  for (const sha of candidates) {
+    const short = sha.slice(0, 8);
+    if (!Object.prototype.hasOwnProperty.call(bySha, sha) || typeof bySha[sha] !== 'string') {
+      return no(`the review rounds on ${short} were not read, so the last reviewed commit cannot be known`);
+    }
+    const listing = parseJsonOrNull(bySha[sha]);
+    const whole = wholeCheckRunListing(listing, short);
+    // An unreadable or partial listing stops the walk: an older anchor past an unread
+    // commit would still be safe, but "could not read" is never turned into a guess.
+    if (!whole.ok) return no(whole.reason);
+    const round = latestHeadRound({ listing, allowlist, headSha: sha });
+    if (round.complete && round.label === PASS) {
+      return {
+        consider: true,
+        mode: 'anchor',
+        anchor: sha,
+        warning: '',
+        reason: `the last reviewed commit is ${short}`,
+      };
+    }
+  }
+  if (lines.length - 1 > DATA_SKIP_MAX_COMMITS) {
+    return no(`no reviewed commit among the newest ${DATA_SKIP_MAX_COMMITS} commits of the pull request`);
+  }
+  return no('no earlier commit of this pull request has a completed review pass');
+}
+
+/**
+ * Second call: decide. `plan` is planDataSkipAnchor's result; the rest is raw git
+ * output for the anchor the step used.
+ *
+ *   anchorSha      the anchor diffed from (mode `anchor`: must equal plan.anchor;
+ *                  mode `merge-base`: the output of `git merge-base <base> <head>`)
+ *   ancestorExit   exit code of `git merge-base --is-ancestor <anchor> <head>` (FR-5.4)
+ *   diffExit       exit code of `git diff --name-only --no-renames -z <anchor> <head>`
+ *   namesText      that command's stdout: NUL-separated paths. `--no-renames` lists both
+ *                  sides of a rename, so code moved into a data directory is seen.
+ *
+ * Returns `{ skip, conclusion, title, summary, marker, paths, reason }`. On a refusal
+ * every field but `reason` is empty and `skip` is false.
+ */
+function planDataSkip(raw) {
+  const o = raw && typeof raw === 'object' ? raw : {};
+  const plan = o.plan && typeof o.plan === 'object' ? o.plan : {};
+  const no = (reason) => ({ skip: false, conclusion: '', title: '', summary: '', marker: '', paths: [], reason });
+  if (plan.consider !== true) return no(String(plan.reason || 'no data-only skip was considered'));
+  const pat = compileDataPathPattern(o.dataPathsRaw);
+  if (!pat.ok) return no(pat.reason);
+  const headSha = o.headSha;
+  const anchor = o.anchorSha;
+  if (!isCommitSha(headSha)) return no('the head commit under review is not known');
+  if (!isCommitSha(anchor)) return no('the commit to count changes from is not known');
+  if (plan.mode === 'anchor') {
+    if (anchor !== plan.anchor) return no('the commit diffed from is not the last reviewed commit');
+  } else if (plan.mode !== 'merge-base') {
+    return no('the data-only skip plan is not one this guard wrote');
+  }
+  if (anchor === headSha) return no('nothing has changed since the last reviewed commit');
+  const short = anchor.slice(0, 8);
+  if (String(o.ancestorExit).trim() !== '0') {
+    return no(`${short} is not an ancestor of the head (history was rewritten, or the check failed)`);
+  }
+  if (String(o.diffExit).trim() !== '0') return no(`the files changed since ${short} could not be listed`);
+  const text = String(o.namesText == null ? '' : o.namesText);
+  const parts = text.split('\0');
+  if (parts[parts.length - 1] === '') parts.pop();
+  if (parts.length === 0) return no(`no file changed since ${short}, so there is nothing to call data`);
+  if (parts.some((p) => p === '')) return no(`the list of files changed since ${short} could not be read`);
+  for (const p of parts) {
+    if (!isDataPath(p, pat.re)) {
+      const shown = DATA_SKIP_PRINTABLE_PATH_RE.test(p) ? p : 'a path with unusual characters';
+      return no(`${shown} changed since ${short} and is not a declared data path`);
+    }
+  }
+
+  const printable = parts.filter((p) => DATA_SKIP_PRINTABLE_PATH_RE.test(p));
+  const hidden = parts.length - printable.length;
+  const listed = printable.slice(0, DATA_SKIP_MAX_LISTED_PATHS);
+  const more = printable.length - listed.length;
+  const since = plan.mode === 'merge-base' ? `${short} (the merge base)` : short;
+  const marker = `${DATA_SKIP_MARKER_PREFIX} anchor=${anchor} head=${headSha}`;
+  const title = `AI review: data only since ${short} - not reviewed`;
+  const summary = [
+    `**Not reviewed.** Every file changed since ${since} matches \`${DATA_PATHS_VAR}\`, so the review panel did not run on this commit.`,
+    '',
+    'This is not a pass. The check stays blocking, no verdict label is applied, and a pull request whose head is a skip cannot merge on it.',
+    '',
+    '**To get a review of this commit:** re-run this workflow run. A re-run never skips.',
+    '',
+    `Files changed since ${since} (${parts.length}):`,
+    ...listed.map((p) => `- \`${p}\``),
+    ...(more > 0 ? [`- and ${more} more`] : []),
+    ...(hidden > 0 ? [`- and ${hidden} with unusual characters in the name, not shown`] : []),
+    '',
+    marker,
+  ].join('\n');
+  return {
+    skip: true,
+    conclusion: DATA_SKIP_CONCLUSION,
+    title,
+    summary,
+    marker,
+    paths: parts,
+    reason: `only declared data paths changed since ${since}`,
+  };
+}
+
 // GitHub truncates commit-status descriptions at 140 chars; keep ours within it
 // even when a description carries a (potentially long) provenance reason.
 const MAX_DESCRIPTION = 140;
@@ -2505,6 +2777,14 @@ module.exports = {
   renderCarriedComment,
   carriedLabelFault,
   planVerdictCarry,
+  DATA_SKIP_CONCLUSION,
+  DATA_SKIP_MARKER_PREFIX,
+  DATA_SKIP_MAX_COMMITS,
+  DATA_PATHS_VAR,
+  compileDataPathPattern,
+  isDataPath,
+  planDataSkipAnchor,
+  planDataSkip,
   reviewInputFingerprint,
   REVIEW_INPUT_DIFF_CLOSE,
   parseResetInstant,
