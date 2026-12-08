@@ -14,6 +14,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { useShellTimeout } from './helpers/shell-timeout';
@@ -716,5 +717,155 @@ describe('remediate-pr.sh --derive-ai-review-bad: label OR red check (#4052)', (
     const dispatch = fs.readFileSync(path.resolve(__dirname, '../../../scripts/dispatch-issue.sh'), 'utf-8');
     expect(drain).toMatch(/AI_REVIEW_BAD=\$\(derive_ai_review_bad "\$PR_JSON"\)/);
     expect(dispatch).toMatch(/remediate-pr\.sh" --derive-ai-review-bad/);
+  });
+});
+
+// #4364 / mg1210 Architect finding: a cos/<job> branch carries no issue number, so the
+// issue-lease owner gate (SPEC-044 FR-6/INV-4) derives ITEM="" and never asks anything.
+// The runner's own job records are the owner witness for cos/* instead. Every case here
+// builds its own fixture runner state in a temp dir; none reads the real runner.
+describe('remediate-pr.sh --runner-hold: a live runner job owns its cos/* branch (#4364)', () => {
+  // Field 22 of /proc/<pid>/stat (process start time), read the way the runner records
+  // proc_start: everything after the last ") " starts at field 3.
+  const procStart = (pid: number): string =>
+    fs.readFileSync(`/proc/${pid}/stat`, 'utf-8').replace(/^.*\) /s, '').split(' ')[19];
+
+  const mkRunner = (): string => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'remediate-runner-'));
+    fs.mkdirSync(path.join(root, 'jobs', 'done'), { recursive: true });
+    return path.join(root, 'jobs');
+  };
+
+  // A worktree-shaped dir whose `.git` FILE points at a gitdir with the given HEAD.
+  const mkWorktree = (jobs: string, name: string, head: string): string => {
+    const wt = path.join(jobs, '..', 'wt', name);
+    const gitdir = path.join(jobs, '..', 'gitdirs', name);
+    fs.mkdirSync(wt, { recursive: true });
+    fs.mkdirSync(gitdir, { recursive: true });
+    fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${gitdir}\n`);
+    fs.writeFileSync(path.join(gitdir, 'HEAD'), `${head}\n`);
+    return wt;
+  };
+
+  interface JobOpts {
+    branch: string;
+    done?: boolean;
+    exited?: boolean;
+    live?: boolean;
+    cwd?: string;
+  }
+  const mkJob = (jobs: string, id: string, o: JobOpts): void => {
+    const d = o.done ? path.join(jobs, 'done', id) : path.join(jobs, id);
+    fs.mkdirSync(d, { recursive: true });
+    const pid = process.pid;
+    const rec = {
+      id,
+      pid,
+      // A live job's recorded start matches the process; a dead/lost one's does not.
+      proc_start: o.live ? procStart(pid) : '1',
+      cwd: o.cwd ?? path.join(jobs, '..', 'gone', id),
+      worktree: `MinSpecPro/${id}`,
+      branch: o.branch,
+    };
+    fs.writeFileSync(path.join(d, 'job.json'), JSON.stringify(rec, null, 1));
+    if (o.exited) fs.writeFileSync(path.join(d, 'exit'), '0\n');
+  };
+
+  const hold = (branch: string, jobsDir: string | null): string => {
+    const env: NodeJS.ProcessEnv = { ...process.env };
+    if (jobsDir === null) delete env.MINSPEC_RUNNER_JOBS_DIR;
+    else env.MINSPEC_RUNNER_JOBS_DIR = jobsDir;
+    return execFileSync('bash', [SCRIPT, '--runner-hold', branch], { encoding: 'utf-8', env }).trim();
+  };
+
+  it('a RUNNING job on the cos/* branch holds it (not remediated)', () => {
+    const jobs = mkRunner();
+    mkJob(jobs, 'mg1210-1208', { branch: 'cos/mg1210-1208', live: true });
+    const out = hold('cos/mg1210-1208', jobs);
+    expect(out).toMatch(/^yes: /);
+    expect(out).toMatch(/mg1210-1208.*running/);
+  });
+
+  it('a finished job whose worktree still has the branch checked out holds it', () => {
+    const jobs = mkRunner();
+    const wt = mkWorktree(jobs, 'a1', 'ref: refs/heads/cos/a1');
+    mkJob(jobs, 'a1', { branch: 'cos/a1', exited: true, live: true, cwd: wt });
+    const out = hold('cos/a1', jobs);
+    expect(out).toMatch(/^yes: /);
+    expect(out).toContain(wt);
+  });
+
+  it('no job for the branch -> free (remediated as an orphan)', () => {
+    const jobs = mkRunner();
+    mkJob(jobs, 'other', { branch: 'cos/other', live: true });
+    expect(hold('cos/mg1210-1208', jobs)).toBe('no');
+  });
+
+  it('a finished job (exit recorded, even if its pid is still alive) -> free', () => {
+    const jobs = mkRunner();
+    mkJob(jobs, 'b1', { branch: 'cos/b1', exited: true, live: true });
+    expect(hold('cos/b1', jobs)).toBe('no');
+  });
+
+  it('a reaped job (moved to done/) whose worktree is gone or on another branch -> free', () => {
+    const jobs = mkRunner();
+    mkJob(jobs, 'c1', { branch: 'cos/c1', done: true, exited: true, live: true });
+    const wt = mkWorktree(jobs, 'c2', 'ref: refs/heads/main');
+    mkJob(jobs, 'c2', { branch: 'cos/c2', done: true, exited: true, cwd: wt });
+    expect(hold('cos/c1', jobs)).toBe('no');
+    expect(hold('cos/c2', jobs)).toBe('no');
+  });
+
+  it('a lost job (no exit, its process gone) with no worktree left -> free', () => {
+    const jobs = mkRunner();
+    mkJob(jobs, 'd1', { branch: 'cos/d1', live: false });
+    expect(hold('cos/d1', jobs)).toBe('no');
+  });
+
+  it('runner configured but its jobs dir missing -> held, naming the unreadable witness', () => {
+    const jobs = path.join(mkRunner(), 'nope');
+    const out = hold('cos/x', jobs);
+    expect(out).toMatch(/^yes: /);
+    expect(out).toContain(jobs);
+  });
+
+  it('runner configured but a matching job record is corrupt -> held (fail closed)', () => {
+    const jobs = mkRunner();
+    fs.mkdirSync(path.join(jobs, 'e1'));
+    fs.writeFileSync(path.join(jobs, 'e1', 'job.json'), '{"branch": "cos/e1", ');
+    const out = hold('cos/e1', jobs);
+    expect(out).toMatch(/^yes: /);
+    expect(out).toContain(path.join(jobs, 'e1', 'job.json'));
+  });
+
+  it('an unreaped job dir with no job.json yet (a job mid-start) -> held (fail closed)', () => {
+    const jobs = mkRunner();
+    fs.mkdirSync(path.join(jobs, 'f1'));
+    const out = hold('cos/anything', jobs);
+    expect(out).toMatch(/^yes: /);
+    expect(out).toContain(path.join(jobs, 'f1'));
+  });
+
+  it('runner explicitly configured off (empty value) -> no runner, free', () => {
+    expect(hold('cos/x', '')).toBe('no');
+  });
+
+  it.each(['agent/issue-1', 'fix/489-x', 'feat/thing', 'fix-886-x'])(
+    'control: %s is never asked about the runner, even with a live job on it or an unreadable runner',
+    (branch) => {
+      const jobs = mkRunner();
+      mkJob(jobs, 'g1', { branch, live: true });
+      expect(hold(branch, jobs)).toBe('no');
+      expect(hold(branch, path.join(jobs, 'nope'))).toBe('no');
+    },
+  );
+
+  it('the drain wires the runner hold into the owner gate, for cos/* only, before classifying', () => {
+    const code = fs.readFileSync(SCRIPT, 'utf-8');
+    const gate = code.slice(code.indexOf('LIVE_NONSELF_CLAIM=no'), code.indexOf('ACTION=$(classify_pr'));
+    expect(gate).toMatch(/RUNNER_HOLD=\$\(runner_hold "\$BRANCH"\)/);
+    expect(gate).toMatch(/LIVE_NONSELF_CLAIM=yes/);
+    // The issue-lease arm for agent/fix/feat branches is still there, unchanged.
+    expect(gate).toMatch(/if \[\[ -n "\$ITEM" && "\$\{MINSPEC_CLAIM_OFF:-0\}" != "1" \]\]; then/);
   });
 });

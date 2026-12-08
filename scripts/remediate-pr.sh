@@ -124,8 +124,8 @@ MAX_CRASHES="${MINSPEC_REMEDIATE_MAX_CRASHES:-2}"
 # real delimiter, so it never over-matches human branches like `fixture-…` (the
 # char after `fix` there is a letter, not `/` or `-`).
 # mg1210: `cos` is the runner's (~/.claude/scripts/cos.py) branch prefix (cos/<job>).
-# Those PRs carry no issue number, so the owner gate below (ITEM / issue-lease) cannot
-# see a live runner job still pushing to its own cos/ branch.
+# Those PRs carry no issue number, so the issue-lease owner gate cannot see a live runner
+# job still pushing to its own cos/ branch; runner_hold below is their owner witness (#4364).
 AUTOMATION_BRANCH_RE='^(agent|fix|feat|cos)[/-]'
 # #3036: the delegated-approval caller's PRs (scripts/lib/delegated-approval-caller.ts
 # BRANCH_PREFIX) carry a spec sidecar bound by hash to the spec body. They are in the
@@ -159,6 +159,129 @@ content_push_allowed() {
 same_repo() {
   local head_owner="$1" head_name="$2" base_repo="$3"
   [[ -n "$head_owner" && -n "$head_name" && "${head_owner,,}/${head_name,,}" == "${base_repo,,}" ]]
+}
+
+# ── Runner owner witness for cos/* branches (#4364) ────────────────────────────
+# The SPEC-044 FR-6/INV-4 owner gate asks issue-lease.sh about the work ITEM a branch
+# names. A cos/<job> branch (the runner, ~/.claude/scripts/cos.py) names no issue, so
+# that gate saw nothing and the drain could push to a branch a live runner job is still
+# pushing to. The runner's own job records are the witness instead:
+#   <jobs>/<id>/job.json        an unreaped job: { id, pid, proc_start, cwd, branch, ... }
+#   <jobs>/<id>/exit            present once the job has finished
+#   <jobs>/done/<id>/job.json   a reaped job (its worktree is left as it was)
+# A cos/* branch is HELD when some job records it as its branch and EITHER that job is
+# running (unreaped, no exit file, and /proc/<pid> has the recorded start time, the
+# runner's own job_state test) OR the job's worktree (cwd) still has the branch checked
+# out (something may still be working there).
+#
+# Where the runner lives:
+#   MINSPEC_RUNNER_JOBS_DIR=<dir>  use that jobs dir. Set but EMPTY = no runner here.
+#   unset                          look for .cos-runner beside the primary checkout (the
+#                                  parent of this checkout's common git dir); jobs/ in it.
+# No runner (an adopter repo, or the empty value): a cos/* branch is treated like an
+# agent/fix/feat branch with no live claim, and is remediated. That is safe because the
+# race this closes needs a runner job writing the branch, and without a runner nothing
+# does; a person pushing to a cos- branch is the same exposure fix-/feat- branches have.
+# Runner present but unreadable (missing jobs dir, a matching record that will not
+# parse, an unreaped job dir with no job.json yet, an unreadable worktree HEAD): HELD,
+# with a reason naming the witness (invariant 2: fail closed and visibly). Only cos/*
+# branches ever reach this; every other branch returns "no" without reading anything.
+#
+# runner_hold <branch> -> prints "no" or "yes: <reason>". Never fails.
+_proc_start_of() {  # field 22 of /proc/<pid>/stat; parsed after the last ") " (comm may hold spaces)
+  local stat
+  stat=$(cat "/proc/$1/stat" 2>/dev/null) || return 1
+  stat="${stat##*) }"
+  local -a f
+  read -r -a f <<<"$stat"
+  printf '%s' "${f[19]:-}"
+}
+
+_worktree_head() {  # prints the HEAD line of the worktree at $1; status 1 = no worktree, 2 = unreadable
+  local wt="$1" gitdir
+  [[ -e "$wt/.git" ]] || return 1
+  if [[ -d "$wt/.git" ]]; then
+    gitdir="$wt/.git"
+  else
+    gitdir=$(sed -n 's/^gitdir: //p' "$wt/.git" 2>/dev/null) || return 2
+    [[ -n "$gitdir" ]] || return 2
+    [[ "$gitdir" = /* ]] || gitdir="$wt/$gitdir"
+  fi
+  head -n1 "$gitdir/HEAD" 2>/dev/null || return 2
+}
+
+runner_hold() {
+  local branch="$1" jobs common d f rec id pid st cwd head rc
+  [[ "$branch" =~ ^cos[/-] ]] || { echo "no"; return 0; }
+  if [[ -n "${MINSPEC_RUNNER_JOBS_DIR+set}" ]]; then
+    jobs="$MINSPEC_RUNNER_JOBS_DIR"
+    [[ -n "$jobs" ]] || { echo "no"; return 0; }
+  else
+    common=$(git -C "$SCRIPT_DIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || common=""
+    if [[ -z "$common" ]]; then
+      echo "yes: cannot locate this checkout's git directory to look for a runner beside it"; return 0
+    fi
+    d="$(dirname -- "$(dirname -- "$common")")/.cos-runner"
+    [[ -e "$d" ]] || { echo "no"; return 0; }
+    jobs="$d/jobs"
+  fi
+  if ! [[ -d "$jobs" && -r "$jobs" && -x "$jobs" ]]; then
+    echo "yes: runner jobs dir $jobs is not a readable directory"; return 0
+  fi
+  if [[ -e "$jobs/done" ]] && ! [[ -d "$jobs/done" && -r "$jobs/done" && -x "$jobs/done" ]]; then
+    echo "yes: runner done dir $jobs/done is not a readable directory"; return 0
+  fi
+  # An unreaped job dir with no readable job.json: a job mid-start (the runner writes
+  # job.json after launching), or a damaged one. Its branch is unknown, so hold.
+  for d in "$jobs"/*/; do
+    [[ -d "$d" ]] || continue
+    d="${d%/}"
+    [[ "${d##*/}" == "done" ]] && continue
+    [[ -r "$d/job.json" ]] || { echo "yes: runner job dir $d has no readable job.json (a job starting?)"; return 0; }
+  done
+  # Candidate records: only files that mention the branch are parsed, so one damaged old
+  # record elsewhere never holds every cos/* PR. grep status 2 = a file it could not read.
+  # (A record reaped between the listing and the grep reads as unreadable: held for one
+  # sweep, the safe side.)
+  local -a recs=() cands=()
+  local out ng
+  ng=$(shopt -p nullglob || true)  # swallow-ok: shopt -p exits 1 when the option is off; the text is what is kept
+  shopt -s nullglob
+  recs=("$jobs"/*/job.json "$jobs"/done/*/job.json)
+  eval "$ng"
+  if (( ${#recs[@]} > 0 )); then
+    rc=0
+    out=$(grep -lsF -- "\"$branch\"" "${recs[@]}") || rc=$?
+    if (( rc > 1 )); then
+      echo "yes: could not read every runner job record under $jobs"; return 0
+    fi
+    [[ -n "$out" ]] && mapfile -t cands <<<"$out"
+  fi
+  for f in "${cands[@]}"; do
+    if ! rec=$(jq -er --arg b "$branch" \
+        'if (.branch // "") == $b then [(.id // ""), ((.pid // "")|tostring), ((.proc_start // "")|tostring), (.cwd // "")] | @tsv else "-" end' \
+        "$f" 2>/dev/null); then
+      echo "yes: runner job record $f does not parse"; return 0
+    fi
+    [[ "$rec" == "-" ]] && continue
+    IFS=$'\t' read -r id pid st cwd <<<"$rec"
+    d="$(dirname -- "$f")"
+    if [[ "$d" != "$jobs/done/"* && ! -e "$d/exit" && -n "$pid" && -n "$st" \
+          && "$(_proc_start_of "$pid" || true)" == "$st" ]]; then  # swallow-ok: no /proc entry = not running
+      echo "yes: runner job ${id:-$d} is running on $branch"; return 0
+    fi
+    if [[ -n "$cwd" ]]; then
+      rc=0
+      head=$(_worktree_head "$cwd") || rc=$?
+      if (( rc == 2 )); then
+        echo "yes: cannot read the HEAD of runner job ${id:-$d}'s worktree $cwd"; return 0
+      fi
+      if (( rc == 0 )) && [[ "$head" == "ref: refs/heads/$branch" ]]; then
+        echo "yes: runner job ${id:-$d}'s worktree $cwd still has $branch checked out"; return 0
+      fi
+    fi
+  done
+  echo "no"
 }
 
 # ── Pure classifier (no gh/git/claude — safe to unit-test in isolation) ────────
@@ -789,6 +912,12 @@ if [[ "${1:-}" == "--cap-notice-decision" ]]; then
   cap_notice_decision "${1:-}" "$(cat)"
   exit 0
 fi
+if [[ "${1:-}" == "--runner-hold" ]]; then
+  shift
+  [[ $# -eq 1 ]] || { echo "Usage: remediate-pr.sh --runner-hold <branch>" >&2; exit 2; }
+  runner_hold "$1"
+  exit 0
+fi
 if [[ "${1:-}" == "--cap-hit-summary" ]]; then
   shift
   if [[ $# -ne 4 ]]; then
@@ -1019,6 +1148,14 @@ if [[ -n "$ITEM" && "${MINSPEC_CLAIM_OFF:-0}" != "1" ]]; then
     LIVE_NONSELF_CLAIM=yes
   fi
 fi
+# #4364: a cos/* branch names no work item, so the lease check above never runs for it.
+# Its owner witness is the runner's job records (runner_hold, above). runner_hold
+# answers "no" for every other branch without reading anything, so agent/fix/feat
+# branches are decided exactly as before.
+RUNNER_HOLD=$(runner_hold "$BRANCH")
+if [[ "$LIVE_NONSELF_CLAIM" == "no" && "$RUNNER_HOLD" == yes:* ]]; then
+  LIVE_NONSELF_CLAIM=yes
+fi
 
 # #4078: the sweep defers a BEHIND pull request only on a WITNESSED pass (a
 # `ready-to-merge` success from GitHub Actions on this head), never on the bare label.
@@ -1051,7 +1188,11 @@ case "$ACTION" in
     # budget (DR-067 D4). The drain is the ORPHAN-fallback — it adopts a PR only once
     # that claim is absent or expired. Silent and side-effect-free on purpose: no
     # label, no comment, no attempt consumed, because nothing is wrong here.
-    echo "  Work item #$ITEM is held by a live claim — its creator is shepherding this PR. Leaving it alone (orphan-fallback only)."
+    if [[ "$RUNNER_HOLD" == yes:* && -z "$ITEM" ]]; then
+      echo "  Held by the runner (${RUNNER_HOLD#yes: }) — leaving it alone (orphan-fallback only, #4364)."
+    else
+      echo "  Work item #$ITEM is held by a live claim — its creator is shepherding this PR. Leaving it alone (orphan-fallback only)."
+    fi
     exit 0 ;;
   skip-conflict)
     # A merge conflict is a TERMINAL, human-only state (LLM conflict resolution can
