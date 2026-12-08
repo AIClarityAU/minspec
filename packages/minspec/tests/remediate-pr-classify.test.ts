@@ -790,13 +790,46 @@ describe('remediate-pr.sh --runner-hold: a live runner job owns its cos/* branch
     expect(out).toMatch(/mg1210-1208.*running/);
   });
 
-  it('a finished job whose worktree still has the branch checked out holds it', () => {
+  // rv-4363 finding 1: the runner never removes a job's worktree (reap moves only the
+  // record), so 100+ leftover worktrees sit on their cos/* branches. A leftover worktree
+  // is NOT a live job; holding on it would skip every stuck cos/* PR forever. Only the
+  // producer's own job_state predicate (cos-runner-job.sh:165-170) decides "running".
+  it.each([
+    ['finished, unreaped (exit recorded, pid still alive)', { exited: true, live: true }],
+    ['reaped (moved to done/)', { done: true, exited: true, live: true }],
+    ['lost (no exit, process gone)', { live: false }],
+  ])('a %s job whose leftover worktree still has the branch checked out does NOT hold it', (_l, o) => {
     const jobs = mkRunner();
     const wt = mkWorktree(jobs, 'a1', 'ref: refs/heads/cos/a1');
-    mkJob(jobs, 'a1', { branch: 'cos/a1', exited: true, live: true, cwd: wt });
-    const out = hold('cos/a1', jobs);
+    mkJob(jobs, 'a1', { branch: 'cos/a1', cwd: wt, ...o });
+    expect(hold('cos/a1', jobs)).toBe('no');
+  });
+
+  it('a RUNNING job holds its branch whether or not its worktree is on it', () => {
+    const jobs = mkRunner();
+    const wt = mkWorktree(jobs, 'a2', 'ref: refs/heads/main');
+    mkJob(jobs, 'a2', { branch: 'cos/a2', live: true, cwd: wt });
+    expect(hold('cos/a2', jobs)).toBe('yes: runner job a2 is running on cos/a2');
+  });
+
+  // rv-4363 finding 4: `IFS=$'\t' read` collapses an empty field, so an empty id shifted
+  // pid/proc_start along and a live job read as not running (failing open).
+  it('a RUNNING job with an empty id still holds (no field shift)', () => {
+    const jobs = mkRunner();
+    // writeRecord/procStart are defined in this describe; tests run after it is evaluated.
+    const rec = { id: '', pid: process.pid, proc_start: procStart(process.pid), cwd: '', branch: 'cos/a3' };
+    writeRecord(jobs, 'a3', JSON.stringify(rec, null, 1));
+    const out = hold('cos/a3', jobs);
     expect(out).toMatch(/^yes: /);
-    expect(out).toContain(wt);
+    expect(out).toMatch(/is running on cos\/a3$/);
+  });
+
+  it('a record naming the branch that does not parse holds it, saying so (fail closed)', () => {
+    const jobs = mkRunner();
+    const f = writeRecord(jobs, 'a4', '{"id": "a4", "branch": "cos/a4", "pid": ');
+    const out = hold('cos/a4', jobs);
+    expect(out).toMatch(/^yes: /);
+    expect(out).toContain(f);
   });
 
   it('no job for the branch -> free (remediated as an orphan)', () => {

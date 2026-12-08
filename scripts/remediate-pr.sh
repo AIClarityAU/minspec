@@ -172,10 +172,15 @@ same_repo() {
 #   <jobs>/<id>/job.json        an unreaped job: { id, pid, proc_start, cwd, branch, ... }
 #   <jobs>/<id>/exit            present once the job has finished
 #   <jobs>/done/<id>/job.json   a reaped job (its worktree is left as it was)
-# A cos/* branch is HELD when some job records it as its branch and EITHER that job is
-# running (unreaped, no exit file, and /proc/<pid> has the recorded start time, the
-# runner's own job_state test) OR the job's worktree (cwd) still has the branch checked
-# out (something may still be working there).
+# A cos/* branch is HELD exactly when some job records it as its branch AND that job is
+# RUNNING by the producer's own predicate (cos-runner-job.sh job_state, line ~165-170, and
+# `list`, line ~476-493): unreaped (not under done/; reap refuses a running job), no exit
+# file, and /proc/<pid> has the recorded start time. A finished, lost or reaped job holds
+# nothing, even when its worktree is still on the branch (rv-4363): the runner never
+# removes a job's worktree, so 100+ leftover worktrees sit on their cos/* branches, and
+# holding on them would skip every stuck cos/* PR forever. Remediation itself never checks
+# the branch out by name (`worktree add --detach`, push HEAD:<branch>, below), so a
+# leftover worktree on the branch cannot make it fail either.
 #
 # Where the runner lives:
 #   MINSPEC_RUNNER_JOBS_DIR=<dir>  use that jobs dir. Set but EMPTY = no runner here.
@@ -186,7 +191,7 @@ same_repo() {
 # race this closes needs a runner job writing the branch, and without a runner nothing
 # does; a person pushing to a cos- branch is the same exposure fix-/feat- branches have.
 # Runner present but unreadable (missing jobs dir, a matching record that will not
-# parse, an unreaped job dir with no job.json yet, an unreadable worktree HEAD): HELD,
+# parse, an unreaped job dir with no job.json yet): HELD,
 # with a reason naming the witness (invariant 2: fail closed and visibly). Only cos/*
 # branches ever reach this; every other branch returns "no" without reading anything.
 #
@@ -220,21 +225,8 @@ _proc_start_of() {
   awk '{print $22}' "${MINSPEC_PROC_DIR:-/proc}/$1/stat" 2>/dev/null
 }
 
-_worktree_head() {  # prints the HEAD line of the worktree at $1; status 1 = no worktree, 2 = unreadable
-  local wt="$1" gitdir
-  [[ -e "$wt/.git" ]] || return 1
-  if [[ -d "$wt/.git" ]]; then
-    gitdir="$wt/.git"
-  else
-    gitdir=$(sed -n 's/^gitdir: //p' "$wt/.git" 2>/dev/null) || return 2
-    [[ -n "$gitdir" ]] || return 2
-    [[ "$gitdir" = /* ]] || gitdir="$wt/$gitdir"
-  fi
-  head -n1 "$gitdir/HEAD" 2>/dev/null || return 2
-}
-
 runner_hold() {
-  local branch="$1" jobs common d f rec id pid st cwd head rc
+  local branch="$1" jobs common d f rec id pid st rc
   [[ "$branch" =~ ^cos[/-] ]] || { echo "no"; return 0; }
   if [[ -n "${MINSPEC_RUNNER_JOBS_DIR+set}" ]]; then
     jobs="$MINSPEC_RUNNER_JOBS_DIR"
@@ -286,27 +278,26 @@ runner_hold() {
     if ! _runner_record_ok "$f"; then
       echo "yes: runner job record $f names $branch but is not in the runner's job shape (id, pid, proc_start, branch, cwd)"; return 0
     fi
+    # Fields joined by US (0x1f), a NON-whitespace IFS char: `read` keeps an empty field as
+    # empty instead of collapsing it (a tab IFS shifted pid/proc_start along when id was "",
+    # so a live job read as stopped; rv-4363 finding 4). id goes last: the last variable takes
+    # the rest of the line, so even a separator inside an id cannot shift pid/proc_start.
     if ! rec=$(jq -er --arg b "$branch" \
-        'if (.branch // "") == $b then [(.id // ""), ((.pid // "")|tostring), ((.proc_start // "")|tostring), (.cwd // "")] | @tsv else "-" end' \
+        'if (.branch // "") == $b then [((.pid // "")|tostring), ((.proc_start // "")|tostring), (.id // "")] | join("\u001f") else "-" end' \
         "$f" 2>/dev/null); then
       echo "yes: runner job record $f does not parse"; return 0
     fi
     [[ "$rec" == "-" ]] && continue
-    IFS=$'\t' read -r id pid st cwd <<<"$rec"
+    id="" pid="" st=""
+    IFS=$'\x1f' read -r pid st id <<<"$rec"
     d="$(dirname -- "$f")"
-    if [[ "$d" != "$jobs/done/"* && ! -e "$d/exit" && -n "$pid" && -n "$st" \
-          && "$(_proc_start_of "$pid" || true)" == "$st" ]]; then  # swallow-ok: no /proc entry = not running
-      echo "yes: runner job ${id:-$d} is running on $branch"; return 0
+    [[ "$d" == "$jobs/done/"* ]] && continue  # reaped: the producer reaps only a non-running job
+    [[ -e "$d/exit" ]] && continue            # finished: job_state's first test
+    if ! [[ "$pid" =~ ^[0-9]+$ && "$st" =~ ^[0-9]+$ ]]; then
+      echo "yes: runner job record $f names $branch but its pid/proc_start could not be read"; return 0
     fi
-    if [[ -n "$cwd" ]]; then
-      rc=0
-      head=$(_worktree_head "$cwd") || rc=$?
-      if (( rc == 2 )); then
-        echo "yes: cannot read the HEAD of runner job ${id:-$d}'s worktree $cwd"; return 0
-      fi
-      if (( rc == 0 )) && [[ "$head" == "ref: refs/heads/$branch" ]]; then
-        echo "yes: runner job ${id:-$d}'s worktree $cwd still has $branch checked out"; return 0
-      fi
+    if [[ "$(_proc_start_of "$pid" || true)" == "$st" ]]; then  # swallow-ok: no /proc entry = not running (lost)
+      echo "yes: runner job ${id:-$d} is running on $branch"; return 0
     fi
   done
   echo "no"
