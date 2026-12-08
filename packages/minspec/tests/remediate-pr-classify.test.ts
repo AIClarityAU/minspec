@@ -6,7 +6,7 @@
  * decision lives in one pure CLI seam (`--classify`, no gh/git/claude) so it is
  * unit-testable in isolation — same convention as dispatch-ready-check.test.ts and
  * drain-continuous.test.ts. These assert the safety-critical properties:
- *   • only automation branches (agent/*, fix/*, feat/*) are ever touched, and
+ *   • only automation branches (agent/*, fix/*, feat/*, cos/*) are ever touched, and
  *   • merge conflicts are NEVER auto-remediated (surfaced for a human), and
  *   • priority: real check failures before a re-review; behind-base last, and
  *   • SPEC-044 FR-6/INV-4 — the drain is an ORPHAN-FALLBACK: a PR whose work item is
@@ -50,6 +50,17 @@ describe('remediate-pr.sh --classify: scope gate (only automation branches)', ()
 
   it.each(['agent/issue-1', 'fix/489-x', 'feat/thing'])('accepts automation branch %s', (branch) => {
     expect(classify(branch, 'MERGEABLE', 'BLOCKED', 'ai-review:changes', 'no', 'no')).toBe('agent-remediate-review');
+  });
+
+  // mg1210: the runner (cos.py) opens its PRs on `cos/<job>` branches. Before this they
+  // fell outside the scope gate, so a cos/* PR with ai-review "changes requested" was
+  // never remediated by anything.
+  it.each(['cos/mg1210-1208', 'cos-am1210'])('accepts runner branch %s', (branch) => {
+    expect(classify(branch, 'MERGEABLE', 'BLOCKED', 'ai-review:changes', 'no', 'no')).toBe('agent-remediate-review');
+  });
+
+  it.each(['cosmetic-fix', 'cos', 'costs/x'])('does not over-match near-miss %s', (branch) => {
+    expect(classify(branch, 'MERGEABLE', 'BLOCKED', 'ai-review:changes', 'no', 'no')).toBe('skip-not-automation');
   });
 });
 

@@ -24,8 +24,9 @@
 #                          human and self-labelled needs-human-review here (#816: the
 #                          ai-review reviewer no longer eagerly applies it at t=0).
 #
-# Scope guard: only AUTOMATION branches — the agent/fix/feat prefixes, delimited by
-# EITHER a slash or a dash (agent/*, fix/*, feat/*, and agent-*, fix-*, feat-*). A
+# Scope guard: only AUTOMATION branches — the agent/fix/feat/cos prefixes, delimited by
+# EITHER a slash or a dash (agent/*, fix/*, feat/*, cos/*, and agent-*, fix-*, feat-*,
+# cos-*). A
 # hand-crafted human PR is never auto-edited under this sweep. dlg-approve/* is also in
 # scope, for mechanical actions only (#3036, see DELEGATED_BRANCH_RE).
 #
@@ -122,7 +123,10 @@ MAX_CRASHES="${MINSPEC_REMEDIATE_MAX_CRASHES:-2}"
 # automation branches; it still requires one of the three prefixes followed by a
 # real delimiter, so it never over-matches human branches like `fixture-…` (the
 # char after `fix` there is a letter, not `/` or `-`).
-AUTOMATION_BRANCH_RE='^(agent|fix|feat)[/-]'
+# mg1210: `cos` is the runner's (~/.claude/scripts/cos.py) branch prefix (cos/<job>).
+# Those PRs carry no issue number, so the owner gate below (ITEM / issue-lease) cannot
+# see a live runner job still pushing to its own cos/ branch.
+AUTOMATION_BRANCH_RE='^(agent|fix|feat|cos)[/-]'
 # #3036: the delegated-approval caller's PRs (scripts/lib/delegated-approval-caller.ts
 # BRANCH_PREFIX) carry a spec sidecar bound by hash to the spec body. They are in the
 # drain's scope for MECHANICAL actions only (rerun failed jobs / re-review, update the
