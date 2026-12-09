@@ -986,4 +986,11 @@ The founder answered this as runner queue item clarsel on 2026-11-17 (words in t
 <!-- dr-summary:DR-124 auto=b3c6f8a249ed -->
 SPEC-022 FR-1 (specs/minspec/SPEC-022-approval-foundation/requirements.md:77) says approval ground truth is **committed** to the repo. Before #576 the approval record was only git-*tracked*: written to disk and left in the working tree. Nothing committed it. So an approval could sit uncommitted indefinitely, be lost to a checkout or a reset, or be swept into an unrelated commit by another session. "Committed ground truth" was a claim the code did not keep.
 <!-- /dr-summary:DR-124 -->
+## [DR-130 — Principle 7 stands - new projects default to the Spec Kit folder layout, existing projects keep flat, and a pinned Spec Kit conformance check follows](DR-130.md)
+
+*Status: proposed · Date: 2026-12-09*
+
+<!-- dr-summary:DR-130 auto=manual -->
+New MinSpec projects default to the Spec Kit folder layout (specs/SPEC-NNN-slug/spec.md, plan.md, tasks.md); existing projects keep flat. Order: fix #4368, switch the default, then add a blocking pinned-Spec-Kit conformance check plus a weekly non-blocking latest-release job.
+<!-- /dr-summary:DR-130 -->
 <!-- minspec:dr-index:end -->
