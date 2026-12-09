@@ -990,7 +990,7 @@ SPEC-022 FR-1 (specs/minspec/SPEC-022-approval-foundation/requirements.md:77) sa
 
 *Status: proposed · Date: 2026-12-09*
 
-<!-- dr-summary:DR-130 auto=manual -->
+<!-- dr-summary:DR-130 auto=c0c8c84e9f52 -->
 New MinSpec projects default to the Spec Kit folder layout (specs/SPEC-NNN-slug/spec.md, plan.md, tasks.md); existing projects keep flat. Order: fix #4368, switch the default, then add a blocking pinned-Spec-Kit conformance check plus a weekly non-blocking latest-release job.
 <!-- /dr-summary:DR-130 -->
 <!-- minspec:dr-index:end -->
