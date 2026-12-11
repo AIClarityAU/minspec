@@ -38,4 +38,7 @@ repos:
         language: script
         stages: [commit-msg]
         always_run: true
+        # Must stay true: at the commit-msg stage pre-commit passes ONLY the message
+        # file as the filename (pre_commit/commands/run.py _all_filenames), never the
+        # staged files. false would hand commit-msg no $1 and switch the check off.
         pass_filenames: true

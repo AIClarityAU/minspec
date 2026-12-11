@@ -23,10 +23,13 @@ export SKIP="${SKIP:-}"
 
 skipped() { case ",$SKIP," in *",$1,"*) return 0 ;; esac; return 1; }
 
-# Framework path. pre-commit exits 1 when a hook fails (a finding: refuse) and
-# 3 when it cannot run at all, e.g. a first run offline that cannot fetch the
-# pinned hook repos. Only the second falls through to the direct checks below,
-# so an offline machine is never wedged and never left unscanned.
+# Framework path. pre-commit exits 1 when a hook fails (a finding: refuse) or on
+# its own FatalError (a broken config: refuse, visibly). Any other exception,
+# including the CalledProcessError of a `git clone` that fails offline on first
+# use, exits 3 (pre_commit/error_handler.py: FatalError -> 1, Exception -> 3;
+# util.CalledProcessError subclasses RuntimeError). Exit 1 refuses; any other
+# non-zero exit (3, or 130 on ^C) is reported and falls through to the direct
+# checks below, so an offline machine is never wedged and never left unscanned.
 if command -v pre-commit >/dev/null 2>&1 && [ -f .pre-commit-config.yaml ]; then
   pre-commit run --config .pre-commit-config.yaml --hook-stage pre-commit
   pc_rc=$?

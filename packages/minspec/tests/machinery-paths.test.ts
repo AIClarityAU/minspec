@@ -104,8 +104,8 @@ describe('#1284 machinery path classification (ai-review.yml)', () => {
     'scripts/lib/issue-lease.sh',
     // #1284: each of these is a gate — it decides whether some other change is allowed.
     '.githooks/pre-push', // scratch/rescue push guard (#3100)
-    '.githooks/pre-commit', // protected-branch (#1041) + RCDD root-cause gate (DR-003)
-    '.githooks/commit-msg',
+    '.githooks/pre-commit', // secret scan (gitleaks) + no commit on main
+    '.githooks/commit-msg', // RCDD root-cause gate (DR-003)
     // Generates .minspec/hooks/pre-commit for every MinSpec-initialised project, so its
     // blast radius exceeds .githooks/ — it decides by generating the thing that decides.
     'packages/minspec/src/lib/template-registry.ts',
