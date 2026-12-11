@@ -8,12 +8,11 @@
  * pre-commit gate (`.githooks/pre-commit`) correctly rejects (a DR must be
  * born `proposed`/`draft`; acceptance is a separate, later act).
  *
- * These tests run the REAL `.githooks/pre-commit` script (core.hooksPath
- * points straight at it) so the gate under test is the actual one, not a
- * re-implementation of its logic. The unrelated `npm run validate` half of
- * that hook is disabled via DR_INDEX_GATE_OFF=1 (this temp repo has no
- * package.json to validate against) — the DR-029 born-status check stays
- * fully active.
+ * The DR-029 born-status gate was removed from this repo's `.githooks/pre-commit`
+ * (founder decision minoff1211, 2026-12-11), so the two cases that asserted the
+ * gate's own refusal are gone. The remaining cases still drive the REAL hooks
+ * (now secret scan + no commit on main), on a feature branch, and pin the commit
+ * shape `commitBornIfUntracked` produces: an Add followed by a Modify.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -55,18 +54,12 @@ useShellTimeout();
 const REAL_HOOKS_DIR = path.resolve(__dirname, '../../../.githooks');
 
 let tmp: string;
-const ORIG_DR_INDEX_GATE_OFF = process.env.DR_INDEX_GATE_OFF;
 
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'minspec-adr-accept-'));
-  // Keep the DR-029 born-status check active; skip the unrelated `npm run
-  // validate` half of the same hook (no package.json exists in this temp repo).
-  process.env.DR_INDEX_GATE_OFF = '1';
 });
 afterEach(() => {
   fs.rmSync(tmp, { recursive: true, force: true });
-  if (ORIG_DR_INDEX_GATE_OFF === undefined) delete process.env.DR_INDEX_GATE_OFF;
-  else process.env.DR_INDEX_GATE_OFF = ORIG_DR_INDEX_GATE_OFF;
 });
 
 function git(args: string[], cwd = tmp): string {
@@ -74,7 +67,7 @@ function git(args: string[], cwd = tmp): string {
 }
 
 function initRepoWithRealHook(dir: string): void {
-  git(['init', '-b', 'main'], dir);
+  git(['init', '-b', 'feature'], dir);
   git(['config', 'user.email', 'test@minspec.test'], dir);
   git(['config', 'user.name', 'MinSpec Test'], dir);
   git(['config', 'core.hooksPath', REAL_HOOKS_DIR], dir);
@@ -98,20 +91,8 @@ function nameStatusOfCommit(rev = 'HEAD'): string[] {
 const proposedBody = (id: string) => `---\nid: ${id}\nstatus: proposed\n---\n\n# ${id}\n`;
 const acceptedBody = (id: string) => `---\nid: ${id}\nstatus: accepted\n---\n\n# ${id}\n`;
 
-describe('DR-029 gate soundness — accepting a never-committed DR (#577)', () => {
-  it('sanity: the real gate DOES reject a never-committed DR staged already-accepted (documents the bug)', () => {
-    initRepoWithRealHook(tmp);
-    const dr = write('docs/decisions/DR-900.md', proposedBody('DR-900'));
-    // The OLD applyStatus order: flip the file BEFORE it's ever committed.
-    fs.writeFileSync(dr, acceptedBody('DR-900'));
-
-    git(['add', '--', 'docs/decisions/DR-900.md']);
-    expect(() => git(['commit', '-m', 'chore(accept): DR-900 -> accepted'])).toThrow();
-    // Nothing landed — the gate blocked it.
-    expect(() => git(['rev-parse', 'HEAD'])).toThrow();
-  });
-
-  it('commitBornIfUntracked + the normal accept commit both pass the real gate', async () => {
+describe('accepting a never-committed DR (#577) — born commit then accept commit', () => {
+  it('commitBornIfUntracked + the normal accept commit both land through the real hooks', async () => {
     initRepoWithRealHook(tmp);
     const dr = write('docs/decisions/DR-901.md', proposedBody('DR-901'));
 
@@ -143,14 +124,4 @@ describe('DR-029 gate soundness — accepting a never-committed DR (#577)', () =
     expect(nameStatusOfCommit()).toEqual(['M\tdocs/decisions/DR-902.md']);
   });
 
-  it('commitBornIfUntracked itself still respects the gate — a bad born status is rejected, not laundered', async () => {
-    initRepoWithRealHook(tmp);
-    // Hand-authored, never committed, and already claims a terminal status —
-    // there is no legitimate "proposed" content to split out.
-    const dr = write('docs/decisions/DR-903.md', acceptedBody('DR-903'));
-
-    const born = await commitBornIfUntracked(tmp, dr, 'chore(adr): add DR-903');
-    expect(born?.outcome).toBe('failed');
-    expect(() => git(['rev-parse', 'HEAD'])).toThrow(); // nothing landed
-  });
 });

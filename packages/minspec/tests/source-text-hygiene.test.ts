@@ -41,7 +41,7 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
  * hole: an **extensionless** tracked file matches no source extension, so it would
  * be skipped. That is not a hypothetical corner — 12 tracked files have no
  * extension, and five of them are the git hooks
- * (`.githooks/{commit-msg,pre-commit,pre-push}`, `.minspec/hooks/{commit-msg,pre-commit}`).
+ * (`.githooks/{commit-msg,pre-commit}`, `.minspec/hooks/{commit-msg,pre-commit}`).
  * Those are the most safety-critical text in the repo AND the exact files the
  * drift-parity greps compare between `.githooks/` and `.minspec/hooks/`. An
  * allow-list that skips them protects everything except the gates.
@@ -136,14 +136,13 @@ describe('#1266 — a tracked source file must be text, never binary', () => {
 
   it('covers extensionless tracked files — the git hooks above all', () => {
     // Pins the deny-list inversion. An allow-list of source extensions skips every
-    // extensionless file, which would exempt the five hook scripts — the most
+    // extensionless file, which would exempt the four hook scripts — the most
     // safety-critical text here, and the files the drift-parity greps compare
     // between .githooks/ and .minspec/hooks/. A gate that protects everything
     // except the gates is the wrong gate, so this fails if anyone flips it back.
     const hooks = [
       '.githooks/commit-msg',
       '.githooks/pre-commit',
-      '.githooks/pre-push',
       '.minspec/hooks/commit-msg',
       '.minspec/hooks/pre-commit',
     ];

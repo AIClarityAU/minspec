@@ -1,0 +1,37 @@
+# Commit-time guards for this repo (founder decision minoff1211, 2026-12-11):
+# keep only the free safety guards, on maintained tools where one exists.
+#
+#   gitleaks             - secret scan of the staged changes (official gitleaks hook)
+#   no-commit-to-branch  - refuse a commit on main (pre-commit-hooks)
+#   rcdd-root-cause      - a `fix:` commit must carry a `Root cause:` line (DR-003,
+#                          kept by the founder's amendment to the same decision)
+#
+# Wiring: `npm install` points core.hooksPath at .githooks/, whose pre-commit runs
+# `pre-commit run` against this file when the pre-commit framework is installed
+# (`pipx install pre-commit`), and the same two checks directly when it is not.
+# `.githooks/commit-msg` runs the root-cause check either way. If you install the
+# framework's own hooks instead (`git config --unset core.hooksPath &&
+# pre-commit install --hook-type pre-commit --hook-type commit-msg`), every hook
+# below runs from here.
+#
+# The independent CI witnesses are unchanged: .github/workflows/secret-scan.yml
+# and .github/workflows/ai-review.yml.
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: no-commit-to-branch
+        args: [--branch, main]
+  - repo: local
+    hooks:
+      - id: rcdd-root-cause
+        name: root-cause line on fix commits (DR-003)
+        entry: .githooks/commit-msg
+        language: script
+        stages: [commit-msg]
+        always_run: true
+        pass_filenames: true

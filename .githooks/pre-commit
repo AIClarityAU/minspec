@@ -1,542 +1,58 @@
 #!/usr/bin/env bash
 #
-# Pre-commit gate (DR-029 RCDD hardening).
+# pre-commit — secret scan + no commit on main (founder decision minoff1211,
+# 2026-12-11: keep only the free safety guards, on maintained tools).
 #
-# A NEWLY-ADDED Decision Register file must be born `status: proposed`.
-# Acceptance is a separate, human act ("MinSpec: Accept ADR" → a later status
-# flip, a *Modify* commit). A DR therefore cannot be *created* already claiming
-# `accepted` / `deprecated` / `superseded` — that is a self-conferred terminal
-# status with nothing behind it (the exact false-status defect DR-029 addresses,
-# and the asymmetry sibling of issue #112 for specs).
+# The checks themselves live in .pre-commit-config.yaml (official gitleaks hook,
+# pre-commit-hooks no-commit-to-branch). When the pre-commit framework is
+# installed this hook just runs it. When it is not (the agent container, a fresh
+# clone), it runs the same two checks directly, so neither guard depends on one
+# optional tool being present (constitution invariant 2, no silent gate).
 #
-# Only fires on git-ADD of a DR file; promoting proposed→accepted later is a
-# Modify and is untouched.
-#
-# Bypass (rare retroactive record of an already-decided DR):
-#   ADR_BORN_GATE_OFF=1 git commit ...
-#
-# Scoped to JUST this DR-029 block (issue #1040) — it must disable only the
-# born-status check it names, never fall through as a whole-hook `exit 0`.
-# That used to also skip the unrelated committable-symlink gate (#913) and the
-# validate gate below, so the documented merge-commit workaround for THIS gate
-# silently disabled two gates it has nothing to do with — a silent gate,
-# which invariant 2 (constitution) forbids.
-set -euo pipefail
+# Skip one check for one commit, as the framework does:
+#   SKIP=gitleaks git commit ...            SKIP=no-commit-to-branch git commit ...
+# The older names still work: SECRET_GATE_OFF=1 skips gitleaks and
+# MINSPEC_ALLOW_MAIN=1 skips no-commit-to-branch.
+# The root-cause line on fix commits is checked by .githooks/commit-msg.
+set -uo pipefail
 
-# ── protected-branch guard ───────────────────────────────────────────────────
-# Twin of the Stage 0 guard in the generated hook template
-# (packages/minspec/src/lib/template-registry.ts). This repo sets
-# core.hooksPath=.githooks, so the generated .minspec/hooks/pre-commit never
-# runs here — without this copy, the repo that SHIPS the guard would be the one
-# repo not protected by it. The two must not drift; a test asserts they carry
-# the same decisive lines.
-#
-# Why it exists: `main` is ruleset-gated on pull-request-only checks, so a
-# commit authored here can never be pushed. Without this the rejection arrives
-# at `git push`, after the work is already sealed into branch history.
-#
-# Kept FIRST so no other gate's bypass can disable it. That mattered acutely
-# before #1043, when ADR_BORN_GATE_OFF was a whole-hook `exit 0` set routinely
-# for merge commits; #1043 scoped every bypass to its own block, so ordering is
-# no longer load-bearing for correctness. It stays first as defence in depth,
-# and a test asserts no whole-hook `exit 0` is ever reintroduced above it.
-minspec_branch_guard() {
-  if [ "${MINSPEC_ALLOW_MAIN:-0}" = "1" ]; then return 0; fi
-  if [ "$(git config --get minspec.allowCommitOnDefaultBranch 2>/dev/null)" = "true" ]; then return 0; fi
+[ "${SECRET_GATE_OFF:-0}" = "1" ] && SKIP="${SKIP:+$SKIP,}gitleaks"
+[ "${MINSPEC_ALLOW_MAIN:-0}" = "1" ] && SKIP="${SKIP:+$SKIP,}no-commit-to-branch"
+export SKIP="${SKIP:-}"
 
-  guard_git_dir=$(git rev-parse --git-dir 2>/dev/null) || return 0
-  if [ -z "${guard_git_dir:-}" ]; then return 0; fi
-
-  for guard_marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD; do
-    if [ -e "$guard_git_dir/$guard_marker" ]; then return 0; fi
-  done
-  if [ -d "$guard_git_dir/rebase-merge" ]; then return 0; fi
-  if [ -d "$guard_git_dir/rebase-apply" ]; then return 0; fi
-
-  guard_current=$(git symbolic-ref --quiet --short HEAD 2>/dev/null) || return 0
-  if [ -z "${guard_current:-}" ]; then return 0; fi
-
-  guard_default=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||')
-
-  # origin/HEAD is the precise answer but is NOT always populated — it is absent
-  # in both repos this guard was written for, which made the guard silently
-  # inert exactly where it was needed. `git remote set-head origin <branch>`
-  # repairs it, but the gate must not depend on someone having done that.
-  #
-  # Fall back to conventional protected names. Still not a hardcoded "main":
-  # only these names are treated as protected, any other branch is untouched,
-  # and the list is configurable per project.
-  #
-  # Gated on an `origin` remote existing. A repo with no remote has nothing to
-  # push to, so no branch in it can be push-protected and committing on `main`
-  # is entirely correct — scratch repos, fixtures and local-only projects must
-  # never be blocked.
-  if [ -z "${guard_default:-}" ] && git config --get remote.origin.url >/dev/null 2>&1; then
-    guard_candidates=$(git config --get minspec.protectedBranches 2>/dev/null || true)
-    if [ -z "${guard_candidates:-}" ]; then guard_candidates="main master trunk"; fi
-    for guard_name in $guard_candidates; do
-      if [ "$guard_current" = "$guard_name" ]; then
-        guard_default="$guard_name"
-        break
-      fi
-    done
-  fi
-
-  if [ -z "${guard_default:-}" ]; then return 0; fi
-
-  if [ "$guard_current" != "$guard_default" ]; then return 0; fi
-
-  echo "✗ MinSpec gate: refusing to commit on '$guard_current' — this project's default branch." >&2
-  echo "  It is push-protected (pull-request-only checks), so this commit could not be" >&2
-  echo "  pushed and would strand the work in local history." >&2
-  echo "" >&2
-  echo "  Move the staged work onto a branch and commit there:" >&2
-  echo "      git switch -c <branch-name>" >&2
-  echo "      git commit ..." >&2
-  echo "" >&2
-  echo "  Already committed on $guard_current? Keep the work, then rewind the branch:" >&2
-  echo "      git branch <branch-name>" >&2
-  echo "      git reset --hard origin/$guard_default" >&2
-  echo "" >&2
-  echo "  Allow once:      MINSPEC_ALLOW_MAIN=1 git commit ..." >&2
-  echo "  Allow in future: git config minspec.allowCommitOnDefaultBranch true" >&2
-  return 1
-}
-
-if ! minspec_branch_guard; then
-  exit 1
+if command -v pre-commit >/dev/null 2>&1 && [ -f .pre-commit-config.yaml ]; then
+  exec pre-commit run --config .pre-commit-config.yaml --hook-stage pre-commit
 fi
 
-fail=0
+skipped() { case ",${SKIP:-}," in *",$1,"*) return 0 ;; esac; return 1; }
 
-# ── secret scan (#1583, gitleaks) ─────────────────────────────────────────────
-# MinSpec SCAFFOLDS this gate into every project it initializes, and this repo ran
-# none — not here, not in CI. So the one loop that would have caught #1514 (a
-# scaffolded file MinSpec's own gate was guaranteed to reject, which every adopter
-# hit on their first commit) was off by construction, and the defect shipped
-# instead. Running it here is the dogfood: we now fail on what we sell.
-#
-# OPTIONAL exactly like the scaffolded copy: a missing gitleaks warns and continues.
-# A missing optional tool must never wedge a commit.
-#
-# Output is CAPTURED and printed, never discarded (#1538). `--redact` masks the
-# secret VALUE, so what surfaces is the rule id, file and line — the actionable
-# part. A block with no evidence just sends people to the bypass.
-if [ "${SECRET_GATE_OFF:-}" != "1" ]; then
+# ── no-commit-to-branch (main) ───────────────────────────────────────────────
+if ! skipped no-commit-to-branch; then
+  branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+  if [ "$branch" = "main" ]; then
+    echo "✗ refusing to commit on 'main' (push-protected: the commit could not be pushed)." >&2
+    echo "  Move the staged work onto a branch:  git switch -c <branch-name>" >&2
+    echo "  Skip once (rare): SKIP=no-commit-to-branch git commit ..." >&2
+    exit 1
+  fi
+fi
+
+# ── gitleaks (staged changes) ────────────────────────────────────────────────
+if ! skipped gitleaks; then
   if command -v gitleaks >/dev/null 2>&1; then
-    if ! secret_scan_out=$(gitleaks protect --staged --redact --no-banner -v 2>&1); then
-      printf '%s\n' "$secret_scan_out" >&2
-      echo "✖ secret gate: gitleaks found a potential secret in the staged changes." >&2
-      echo "  The finding is printed above; remove the secret or add a gitleaks allowlist entry." >&2
-      echo "  Override (rare): SECRET_GATE_OFF=1 git commit ..." >&2
-      fail=1
+    # -v names the rule, file and line; --redact masks the matched value.
+    if ! out="$(gitleaks git --pre-commit --staged --redact --no-banner -v 2>&1)"; then
+      [ -n "$out" ] && printf '%s\n' "$out" >&2
+      echo "✗ gitleaks found a potential secret in the staged changes." >&2
+      echo "  Remove it, or allowlist a false positive in .gitleaksignore." >&2
+      echo "  Skip once (rare): SKIP=gitleaks git commit ..." >&2
+      exit 1
     fi
   else
-    echo "⚠ secret gate: gitleaks not installed — secret scan SKIPPED." >&2
-    echo "  Install gitleaks (https://github.com/gitleaks/gitleaks) to gate committed secrets." >&2
+    # Visible, never silent. The CI secret-scan workflow is the gating witness.
+    echo "⚠ secret scan SKIPPED: neither pre-commit nor gitleaks is installed." >&2
+    echo "  Install one: pipx install pre-commit   (or https://github.com/gitleaks/gitleaks)" >&2
   fi
 fi
 
-# ── lockfile-sync gate (#1600) ───────────────────────────────────────────────
-# Adding a workspace package changes what `npm ci` must resolve, but nothing
-# asserted that package.json and package-lock.json still agree. #1589 added
-# `packages/broker` without regenerating the lock, and CI — which installs with
-# `npm ci` — died at the install step of EVERY job. Six checks went red
-# (`DR id uniqueness`, `MinSpec SDD validation`, `lint`, `test`, `ai-review`,
-# `ready-to-merge`) and not one of them ran: the red was the ABSENCE of a result,
-# not a finding. Triage reads that as four broken subsystems and debugs
-# everywhere except the lockfile; the PR sat red for two days.
-#
-# OFFLINE by construction (`--offline`). Measured: npm reports the mismatch with
-# no registry access, and exits 0 when the lock IS in sync — verified both on a
-# synthetic workspace fixture and on this repo with no node_modules present,
-# which is the environment a hook actually runs in. That matters beyond speed:
-# constitution invariant 1 requires core behaviour to work offline, and a gate
-# needing the network would have to fail OPEN on a flaky connection — the
-# silent-gate shape invariant 2 forbids.
-#
-# `--ignore-scripts` because a pre-commit hook must not execute package lifecycle
-# scripts; without it this runs `prepare` on every manifest commit.
-#
-# SCOPED to commits that touch a dependency manifest, so the ordinary docs/spec
-# commit pays nothing.
-#
-# Fails CLOSED only on the RECOGNISED sync error. Any other npm failure (npm
-# absent, cache miss, an npm bug) warns and continues — an optional tool must
-# never wedge a commit, exactly like the gitleaks gate above. The npm output is
-# printed, never swallowed (#1538): a block with no evidence just sends people
-# to the bypass.
-#
-# Known limit: npm reads the WORKING TREE, not the staged index — same as the
-# validate gate below. An unstaged manifest edit is in scope of the check even
-# though it is not in the commit.
-#
-# Bypass: LOCK_GATE_OFF=1 git commit ...
-if [ "${LOCK_GATE_OFF:-}" != "1" ]; then
-  if git diff --cached --name-only --diff-filter=ACMR \
-       | grep -qE '(^|/)package\.json$|(^|/)package-lock\.json$'; then
-    if command -v npm >/dev/null 2>&1; then
-      if ! lock_out=$(npm ci --dry-run --offline --ignore-scripts 2>&1); then
-        if printf '%s' "$lock_out" \
-             | grep -q 'can only install packages when your package.json and package-lock.json'; then
-          printf '%s\n' "$lock_out" | grep -E 'Missing:|Invalid:|code EUSAGE' | sort -u >&2 || true
-          echo "✖ lockfile gate: package-lock.json is out of sync with package.json." >&2
-          echo "  CI installs with \`npm ci\`, which refuses this and exits BEFORE any job body" >&2
-          echo "  runs — every check then reports red without having executed (#1589)." >&2
-          echo "  Fix: npm install --package-lock-only && git add package-lock.json" >&2
-          echo "  Override (rare): LOCK_GATE_OFF=1 git commit ..." >&2
-          fail=1
-        elif printf '%s' "$lock_out" | grep -qE 'ENOTCACHED|ETARGET|EAI_AGAIN|ENOTFOUND|ECONNREFUSED|No match found|request to .* failed|in offline mode'; then
-          # EXPECTED skip: `--offline` cannot resolve something the local npm cache has
-          # never seen (a fresh machine, a new dependency). Quiet, because this is common
-          # and self-corrects the moment the cache warms.
-          echo "⚠ lockfile gate: npm cache cannot answer offline — check SKIPPED (warm it with \`npm install\`)." >&2
-        else
-          # UNRECOGNISED failure. LOUD by design (#1749): the gate did not run, and the
-          # only thing worse than a missing gate is one that is silently missing. A single
-          # ⚠ line scrolls past in commit output, so this is a banner. If npm ever rewords
-          # the sync error, the drift branch above stops matching and EVERY drifted commit
-          # lands here — a banner turns that from an invisible disarm into an obvious one.
-          # The wording itself is pinned by a contract test, so an npm upgrade that changes
-          # it fails CI rather than quietly widening this branch.
-          echo "" >&2
-          echo "  ╔════════════════════════════════════════════════════════════════════╗" >&2
-          echo "  ║  LOCKFILE GATE DID NOT RUN — npm failed in a way it does not know  ║" >&2
-          echo "  ╚════════════════════════════════════════════════════════════════════╝" >&2
-          echo "  Your lock was NOT checked. It may be out of sync, and CI would then fail" >&2
-          echo "  every job at the install step (#1589). npm said:" >&2
-          printf '%s\n' "$lock_out" | head -5 | sed 's/^/      /' >&2
-          echo "  If npm reworded its sync error, the gate needs updating — please report it." >&2
-          echo "" >&2
-        fi
-      fi
-    else
-      echo "⚠ lockfile gate: npm not installed — lockfile sync check SKIPPED." >&2
-    fi
-  fi
-fi
-
-if [ "${ADR_BORN_GATE_OFF:-}" != "1" ]; then
-  # #2057: `--diff-filter=A` only knows about ONE parent — HEAD. On a merge
-  # commit, every DR that MERGE_HEAD already has and this branch's tip does
-  # not looks "newly added" here, even though nobody authored it in this
-  # commit; it arrived via the merge. That makes the false positive
-  # systematic: it fires on every merge-from-main into a branch older than
-  # the most recent DR acceptance.
-  #
-  # Fix (issue #2057 rec option): on a merge commit, skip a file from this
-  # check when its staged content is byte-identical to what MERGE_HEAD
-  # already has — that content was not authored in this commit, so there is
-  # nothing to judge. Only a file whose content differs from BOTH parents
-  # (genuinely new, or rewritten while resolving the merge) is evaluated.
-  # Non-merge commits are unaffected: no MERGE_HEAD, so every added file is
-  # still checked exactly as before.
-  #
-  # A DR truly authored INSIDE a merge resolution, with content matching
-  # neither parent, still gets checked below. A DR authored inside a merge
-  # resolution that happens to reintroduce a parent's exact bytes is the
-  # accepted residual (named in the issue): rare, and CI's own DR-029 check
-  # still sees the merge result on the PR — this hook is not the only gate.
-  born_gate_git_dir=$(git rev-parse --git-dir 2>/dev/null) || born_gate_git_dir=""
-  born_gate_merge_head=""
-  if [ -n "$born_gate_git_dir" ] && [ -e "$born_gate_git_dir/MERGE_HEAD" ]; then
-    born_gate_merge_head=$(cat "$born_gate_git_dir/MERGE_HEAD")
-  fi
-  while IFS=$'\t' read -r _status path; do
-    case "$path" in
-      docs/decisions/DR-*.md) ;;
-      *) continue ;;
-    esac
-    if [ -n "$born_gate_merge_head" ]; then
-      born_gate_staged_blob=$(git rev-parse ":$path" 2>/dev/null || true)
-      born_gate_parent_blob=$(git rev-parse "$born_gate_merge_head:$path" 2>/dev/null || true)
-      if [ -n "$born_gate_parent_blob" ] && [ "$born_gate_staged_blob" = "$born_gate_parent_blob" ]; then
-        continue
-      fi
-    fi
-    born=$(git show ":$path" | grep -m1 -E '^status:' | sed -E 's/^status:[[:space:]]*//; s/[[:space:]]*#.*//; s/[[:space:]]*$//')
-    if [ "$born" != "proposed" ] && [ "$born" != "draft" ]; then
-      echo "✖ DR-029 gate: new DR '$path' is born 'status: ${born:-<none>}' — must be 'proposed'." >&2
-      echo "  Acceptance is a separate human act (MinSpec: Accept ADR). Create proposed; accept after review." >&2
-      echo "  Override (rare retroactive record): ADR_BORN_GATE_OFF=1 git commit ..." >&2
-      fail=1
-    fi
-  done < <(git diff --cached --name-status --diff-filter=A)
-fi
-
-# ── committable-symlink gate (#913 / bit #900) ───────────────────────────────
-# `.gitignore`'s `node_modules/` pattern matches a DIRECTORY, not a symlink FILE
-# named `node_modules`, so `git add` happily accepts a symlink. Build/test
-# worktrees routinely `ln -s <primary>/node_modules` to share hoisted deps; if
-# one is staged before removal it commits an ABSOLUTE dev-machine path that
-# breaks every other checkout and CI (the exact defect in PR #900).
-#
-# Reject a staged symlink (git mode 120000) when ANY of:
-#   • its own name is `node_modules` (at any depth) — shared hoisted deps are
-#     machine-local and must never enter history, whatever the target;
-#   • its target is an ABSOLUTE path (non-portable, dev-machine-specific);
-#   • its target lexically ESCAPES the repository root (`../…` climbs out).
-#
-# Bypass (rare, e.g. an intentional in-repo relative symlink this heuristic
-# can't distinguish): SYMLINK_GATE_OFF=1 git commit ...
-if [ "${SYMLINK_GATE_OFF:-}" != "1" ]; then
-  # True (0) if resolving $2 (a relative target) from directory $1 climbs above
-  # the repo root — purely lexical, no realpath/filesystem dependency so it works
-  # even when the target does not yet exist on this machine.
-  symlink_escapes_repo() {
-    local combined="$1/$2" depth=0 comp
-    local old_ifs="$IFS"
-    IFS='/'
-    for comp in $combined; do
-      case "$comp" in
-        '' | .) : ;;
-        ..)
-          depth=$((depth - 1))
-          if [ "$depth" -lt 0 ]; then IFS="$old_ifs"; return 0; fi
-          ;;
-        *) depth=$((depth + 1)) ;;
-      esac
-    done
-    IFS="$old_ifs"
-    return 1
-  }
-
-  while IFS= read -r linkpath; do
-    [ -n "$linkpath" ] || continue
-    target=$(git show ":$linkpath" 2>/dev/null || true)
-    base=$(basename "$linkpath")
-    reason=""
-    if [ "$base" = "node_modules" ]; then
-      reason="a 'node_modules' symlink must never be committed (shared hoisted deps are machine-local)"
-    elif [ "${target#/}" != "$target" ]; then
-      reason="its target '$target' is an absolute path (non-portable / dev-machine-specific)"
-    elif symlink_escapes_repo "$(dirname "$linkpath")" "$target"; then
-      reason="its target '$target' escapes the repository root"
-    fi
-    if [ -n "$reason" ]; then
-      echo "✖ symlink gate (#913): refusing staged symlink '$linkpath' — $reason." >&2
-      echo "  Unstage it (git rm --cached '$linkpath') and use a real, in-repo relative link if you truly need one." >&2
-      echo "  Override (rare, intentional in-repo relative symlink): SYMLINK_GATE_OFF=1 git commit ..." >&2
-      fail=1
-    fi
-  done < <(git diff --cached --raw --diff-filter=AMT | awk -F'\t' '{ n = split($1, a, " "); if (a[2] == "120000") print $2 }')
-fi
-
-# ── validate gate: frontmatter + dangling-ref + DR-index integrity ───────────
-# `npm run validate` (validate-frontmatter.ts) scans the WHOLE artifact corpus:
-# docs/decisions/ (DR sequence + #220 INDEX-status drift), specs/ (frontmatter +
-# epic refs), docs/domain/, docs/epics/, AND the #161 dangling-reference checker
-# over specs/ + docs/decisions/.
-#
-# The trigger was originally scoped to the #220 DR/INDEX gate only (DR/INDEX
-# staged). But the validators that ride the same invocation scan FILES THEY,
-# not the DR-index gate, own — a dangling ref or bad frontmatter introduced in a
-# spec (or domain/epic doc) was never caught locally, only in CI (#316). Widen
-# the trigger to every directory the validator scans, so all of its gates fire at
-# commit, not only on a push. Keep the existing DR/INDEX trigger as a subset.
-# Bypass: DR_INDEX_GATE_OFF=1 git commit ...
-#
-# ── Pre-existing vs INTRODUCED (#1471) ────────────────────────────────────────
-# The validator scans the whole corpus, so while main is red for ANY reason every
-# commit here is blocked — including one that touches none of the failing files.
-# Worse, the failure is MISATTRIBUTED: you are told your commit failed validation
-# and handed a filename you never opened. That happened on 2026-08-12: a two-line
-# DR status flip was blocked by SPEC-055/SPEC-057 missing `implements:`, and the
-# gate's own text pointed at DR-index drift, which was not the cause at all.
-#
-# So when the corpus is red, ask the second question before blaming the commit:
-# was this ALREADY broken at HEAD? Only violations the commit INTRODUCES are its
-# fault. CI keeps the corpus-wide view, which is the right scope there.
-#
-# Cost is paid only on the failure path — a passing commit still runs the
-# validator exactly once.
-#
-# The baseline is built with `git archive` into a temp dir rather than a second
-# worktree: the hook runs while git holds the index lock, and this touches no git
-# state at all — it just materialises HEAD's files and reads them.
-_validate_fail_lines() { grep -E '^FAIL ' || true; }
-
-_validate_head_baseline() {
-  # Prints HEAD's FAIL lines. Exits non-zero if the baseline cannot be built —
-  # the caller then FAILS CLOSED rather than assuming "pre-existing".
-  local tmp
-  tmp="$(mktemp -d 2>/dev/null)" || return 1
-  # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" RETURN
-  git archive HEAD 2>/dev/null | tar -x -C "$tmp" 2>/dev/null || return 1
-  [ -f "$tmp/scripts/validate-frontmatter.ts" ] || return 1
-  # The validator needs deps; reuse this checkout's rather than installing.
-  [ -d node_modules ] && ln -s "$PWD/node_modules" "$tmp/node_modules" 2>/dev/null
-
-  # A RED baseline is the normal case here — the validator exiting non-zero is
-  # the signal, not an error — so swallow its status deliberately. `|| true` on
-  # the capture, NOT on the pipeline: under `set -o pipefail` (line 24) piping a
-  # failing validator into grep propagates its status, so the first version of
-  # this returned non-zero on every red baseline and the whole comparison was
-  # inert, silently falling back to fail-closed. It looked like it worked.
-  local out
-  out="$( cd "$tmp" && npm run --silent validate 2>&1 )" || true
-
-  # Witness that the validator actually RAN. Absent its summary line, an empty
-  # FAIL set means "could not run", not "clean" — and treating that as a clean
-  # baseline would mark every pre-existing failure as introduced.
-  case "$out" in
-    *"validation error(s)"*|*"validation passed"*) ;;
-    *) return 1 ;;
-  esac
-
-  printf '%s\n' "$out" | _validate_fail_lines
-  return 0
-}
-
-if [ "${DR_INDEX_GATE_OFF:-}" != "1" ] && \
-   git diff --cached --name-only | grep -qE '^(docs/decisions/(DR-[0-9].*|INDEX)\.md|specs/.*\.md|docs/domain/.*\.md|docs/epics/.*\.md)$'; then
-  if ! validate_out="$(npm run --silent validate 2>&1)"; then
-    printf '%s\n' "$validate_out" >&2
-
-    # Witness that THIS run's validator actually ran, before reading anything into
-    # its (possibly empty) FAIL set. The baseline path has always done this; the
-    # live path did not, and the asymmetry failed OPEN: a validator that exits
-    # non-zero without emitting FAIL lines — a crash, a broken dep, an unhandled
-    # rejection, or a syntax error introduced by this very commit — produced an
-    # empty `now_fails`, hence an empty `introduced`, hence "nothing introduced,
-    # allowed". Strictly worse than the behaviour this replaced, which blocked.
-    # Caught in review on #1483. Same rule, both paths, no exceptions.
-    case "$validate_out" in
-      *"validation error(s)"*|*"validation passed"*) ;;
-      *)
-        echo "" >&2
-        # #1416: "the check ran and said no" and "the check never ran" are different
-        # failures. This is the second: nothing was validated, so do NOT blame the
-        # author's content and do NOT offer DR_INDEX_GATE_OFF (a bypass of a gate
-        # that was never consulted). Still fails closed (invariant 2).
-        echo "✖ validate gate: the validator COULD NOT RUN — your content was not validated." >&2
-        echo "  It exited non-zero without reporting a result (the output above shows why;" >&2
-        echo "  usually MODULE_NOT_FOUND in a fresh worktree with no node_modules, but a" >&2
-        echo "  crash or syntax error introduced by this commit can look the same)." >&2
-        echo "  If the output above shows MODULE_NOT_FOUND, run \`npm install\` in this" >&2
-        echo "  worktree and commit again; otherwise fix the error it names." >&2
-        echo "  Failing closed (#1483 review, #1416); the validator never reported on your content." >&2
-        fail=1
-        exit $fail
-        ;;
-    esac
-
-    now_fails="$(printf '%s\n' "$validate_out" | _validate_fail_lines)"
-    if base_fails="$(_validate_head_baseline)"; then
-      introduced="$(comm -13 <(printf '%s\n' "$base_fails" | sort -u) <(printf '%s\n' "$now_fails" | sort -u))"
-    else
-      introduced="$now_fails"
-      echo "⚠ could not build the HEAD baseline — treating every failure as introduced (fail-closed)." >&2
-    fi
-
-    if [ -z "$(printf '%s' "$introduced" | tr -d '[:space:]')" ]; then
-      echo "" >&2
-      echo "ℹ validate gate: the corpus is red, but NONE of it was introduced by this commit —" >&2
-      echo "  every failure above already exists at HEAD. Allowing the commit (#1471)." >&2
-      echo "  Someone needs to fix main; it is not you, and it is not this change." >&2
-    else
-      echo "" >&2
-      echo "✖ validate gate: this commit INTRODUCES the following:" >&2
-      printf '%s\n' "$introduced" | sed 's/^/    /' >&2
-      echo "  For DR-index status drift, regenerate the DR INDEX" >&2
-      echo "  (MinSpec: Regenerate DR INDEX) so INDEX.md matches the DR frontmatter." >&2
-      echo "  Override: DR_INDEX_GATE_OFF=1 git commit ..." >&2
-      fail=1
-    fi
-  fi
-fi
-
-# ── approval-race gate (#424) ────────────────────────────────────────────────
-# "Approve Spec" (hash + baseline) and `git commit` are separate, non-atomic steps. A
-# spec edited in between lands with a sidecar describing EARLIER bytes, so it reads
-# `stale` immediately with no history showing the change (SPEC-026, e9f82ca). Refuse a
-# staged approvable whose hash differs from its committed sidecar unless the sidecar is
-# staged too (deliberate re-approval), and refuse a staged sidecar that does not match
-# the staged file. Fails CLOSED if the checker cannot run. Scoped to its own bypass.
-# Bypass: APPROVAL_RACE_GATE_OFF=1 git commit ...
-# Cheap git-only prefilter: spawning tsx costs seconds, so only do it when a staged path is
-# a sidecar or has a committed sidecar (an ordinary commit has neither and pays nothing).
-approval_race_relevant() {
-  local f
-  while IFS= read -r f; do
-    case "$f" in
-      .minspec/approvals/*) return 0 ;;
-      *.md) git cat-file -e "HEAD:.minspec/approvals/$f.json" 2>/dev/null && return 0 ;;
-    esac
-  done < <(git diff --cached --name-only)
-  return 1
-}
-if [ "${APPROVAL_RACE_GATE_OFF:-}" != "1" ] && approval_race_relevant; then
-  race_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-  race_script="$race_root/scripts/check-approval-sidecar-race.ts"
-  # Resolve tsx from the HOOK's checkout, like the script itself. A bare `npx --no-install
-  # tsx` looks in the COMMITTING repo's cwd, which (core.hooksPath pointed here from a
-  # throwaway repo, as the gate's own test does) has no node_modules: it then only worked
-  # where a stale npx-cache entry held tsx, and failed closed on a fresh CI runner.
-  race_tsx=(npx --no-install tsx)
-  race_tsx_local=0
-  if [ -x "$race_root/node_modules/.bin/tsx" ]; then
-    race_tsx=("$race_root/node_modules/.bin/tsx")
-    race_tsx_local=1
-  fi
-  if [ -f "$race_script" ]; then
-    # #3963: on the npx fallback (no node_modules in the hook's checkout) probe that tsx is
-    # resolvable at all, so a missing toolchain names itself instead of surfacing as an
-    # opaque `npm error` indistinguishable from a real race finding. Still fails CLOSED.
-    if [ "$race_tsx_local" = 0 ] && ! "${race_tsx[@]}" --version >/dev/null 2>&1; then
-      echo "✖ approval race gate (#424): TOOLCHAIN MISSING, not a race finding — tsx could not be" >&2
-      echo "  resolved ($race_root/node_modules/.bin/tsx absent and 'npx --no-install tsx' failed)." >&2
-      echo "  Your content was NOT checked. Fix: run 'npm install' in $race_root (or link the" >&2
-      echo "  primary checkout's node_modules into this worktree), then retry the commit." >&2
-      echo "  Override: APPROVAL_RACE_GATE_OFF=1 git commit ..." >&2
-      fail=1
-    elif ! race_out="$("${race_tsx[@]}" "$race_script" 2>&1)"; then
-      printf '%s\n' "$race_out" >&2
-      fail=1
-    elif [ -n "$race_out" ]; then
-      # Exit 0 with output = a warning (#3831: a voided approval a live delegation covers).
-      printf '%s\n' "$race_out" >&2
-    fi
-  else
-    echo "✖ approval race gate (#424): checker script missing ($race_script) — failing closed." >&2
-    echo "  Override: APPROVAL_RACE_GATE_OFF=1 git commit ..." >&2
-    fail=1
-  fi
-fi
-
-# ── generated-template gate (#3546) ──────────────────────────────────────────
-# scripts/gen-ci-templates.mjs copies a fixed set of source files word for word into
-# ci-review-templates.ts / hook-templates.ts. Editing one without re-running the
-# generator leaves the committed copy stale, and until now only CI caught it.
-# When a staged path is a generator source (or one of its outputs), run
-# `--check` and fail with the regenerate command. Fails CLOSED: if the source list
-# cannot be read the commit is blocked, never silently passed (invariant 2).
-# Bypass: GEN_CI_TEMPLATES_GATE_OFF=1 git commit ...
-if [ "${GEN_CI_TEMPLATES_GATE_OFF:-}" != "1" ] && [ -f scripts/gen-ci-templates.mjs ]; then
-  if gen_paths="$(node --input-type=module -e "
-    const m = await import('./scripts/gen-ci-templates.mjs');
-    console.log([...m.CI_TEMPLATE_SOURCE_PATHS, ...m.CI_TEMPLATE_OUTPUT_PATHS].join('\\n'));
-  " 2>&1)"; then
-    # Capture first: `git diff | grep -q` under pipefail can SIGPIPE (141) when grep exits
-    # on its first match with output still pending, silently skipping the gate.
-    gen_paths="$(printf '%s\nscripts/gen-ci-templates.mjs' "$gen_paths")"
-    staged_list="$(git diff --cached --name-only)"
-    if grep -qxFf <(printf '%s\n' "$gen_paths") <<<"$staged_list"; then
-      if ! gen_out="$(node scripts/gen-ci-templates.mjs --check 2>&1)"; then
-        printf '%s\n' "$gen_out" >&2
-        echo "✖ generated-template gate: a staged path is a gen-ci-templates source and the" >&2
-        echo "  embedded copy is stale. Run: node scripts/gen-ci-templates.mjs  (then git add the output)" >&2
-        echo "  Override: GEN_CI_TEMPLATES_GATE_OFF=1 git commit ..." >&2
-        fail=1
-      fi
-    fi
-  else
-    printf '%s\n' "$gen_paths" >&2
-    echo "✖ generated-template gate: could not read the generator's source list. Failing closed." >&2
-    echo "  Override: GEN_CI_TEMPLATES_GATE_OFF=1 git commit ..." >&2
-    fail=1
-  fi
-fi
-
-exit $fail
+exit 0

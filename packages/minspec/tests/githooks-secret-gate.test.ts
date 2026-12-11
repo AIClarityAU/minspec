@@ -13,6 +13,11 @@
  * would pass against a gate that never runs, and the stub keeps the result
  * deterministic on CI, where gitleaks is not installed.
  *
+ * Since founder decision minoff1211 (2026-12-11) the hook runs the official gitleaks
+ * hook through the pre-commit framework when that is installed and a
+ * .pre-commit-config.yaml is present, and gitleaks directly otherwise. These temp
+ * repos carry no config, so the direct path is what runs here.
+ *
  * The last case is the #1040 lesson as a standing control: a per-gate bypass must
  * scope to ITS OWN gate and never fall through as a whole-hook `exit 0`. That is
  * constitution invariant 2 (no silent gate) — the exact defect #1040 fixed.
@@ -49,9 +54,9 @@ afterEach(() => {
 
 function initRepoWithRealHook(): void {
   const git = (args: string[]) => execFileSync('git', args, { cwd: tmp, stdio: 'pipe' });
-  // No remote: the protected-branch guard correctly stays out of the way, so these
+  // A feature branch: the no-commit-to-main check stays out of the way, so these
   // assertions are about the secret gate alone.
-  git(['init', '-b', 'main']);
+  git(['init', '-b', 'feature']);
   git(['config', 'user.email', 'test@minspec.test']);
   git(['config', 'user.name', 'MinSpec Test']);
   git(['config', 'commit.gpgsign', 'false']);
@@ -92,16 +97,6 @@ function stageFile(name = 'change.txt'): void {
   execFileSync('git', ['add', name], { cwd: tmp, stdio: 'pipe' });
 }
 
-/** Stage a symlink straight into the index (mirrors githooks-adr-bypass-scope). */
-function stageSymlink(linkpath: string, target: string): void {
-  const sha = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: tmp, input: target })
-    .toString()
-    .trim();
-  execFileSync('git', ['update-index', '--add', '--cacheinfo', `120000,${sha},${linkpath}`], {
-    cwd: tmp,
-    stdio: 'pipe',
-  });
-}
 
 function commit(env: Record<string, string> = {}): { code: number; out: string } {
   const r = spawnSync('git', ['commit', '-m', 'test'], {
@@ -119,7 +114,7 @@ describe('.githooks/pre-commit secret gate — run the gate we ship (#1583)', ()
     const r = commit({ PATH: stubGitleaks(1, STUB_FINDING) });
 
     expect(r.code).not.toBe(0);
-    expect(r.out).toContain('secret gate');
+    expect(r.out).toContain('gitleaks found a potential secret');
     expect(() => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: tmp, stdio: 'pipe' })).toThrow();
   });
 
@@ -139,7 +134,7 @@ describe('.githooks/pre-commit secret gate — run the gate we ship (#1583)', ()
     const r = commit({ PATH: stubGitleaks(0) });
 
     expect(r.code).toBe(0);
-    expect(r.out).not.toContain('secret gate: gitleaks found');
+    expect(r.out).not.toContain('gitleaks found a potential secret');
   });
 
   it('degrades gracefully: no gitleaks installed warns but never wedges the commit', () => {
@@ -148,7 +143,7 @@ describe('.githooks/pre-commit secret gate — run the gate we ship (#1583)', ()
     const r = commit({ PATH: pathWithoutGitleaks() });
 
     expect(r.code).toBe(0);
-    expect(r.out).toContain('gitleaks not installed');
+    expect(r.out).toContain('secret scan SKIPPED');
   });
 
   it('SECRET_GATE_OFF=1 bypasses this gate', () => {
@@ -159,15 +154,21 @@ describe('.githooks/pre-commit secret gate — run the gate we ship (#1583)', ()
     expect(r.code).toBe(0);
   });
 
-  it('CONTROL (#1040): SECRET_GATE_OFF must not bypass any OTHER gate', () => {
+  it('SKIP=gitleaks (the pre-commit framework form) bypasses this gate', () => {
     initRepoWithRealHook();
-    // The symlink gate's own defect: an absolute-target symlink must still be
-    // refused while the secret gate is explicitly switched off. A per-gate bypass
-    // that reaches past its own gate is the silent-gate failure invariant 2 forbids.
-    stageSymlink('bad-link', '/etc/passwd');
+    stageFile();
+    const r = commit({ PATH: stubGitleaks(1, STUB_FINDING), SKIP: 'gitleaks' });
+
+    expect(r.code).toBe(0);
+  });
+
+  it('CONTROL (#1040): SECRET_GATE_OFF must not bypass the no-commit-to-main check', () => {
+    initRepoWithRealHook();
+    execFileSync('git', ['checkout', '-q', '-b', 'main'], { cwd: tmp, stdio: 'pipe' });
+    stageFile();
     const r = commit({ PATH: stubGitleaks(1, STUB_FINDING), SECRET_GATE_OFF: '1' });
 
     expect(r.code).not.toBe(0);
-    expect(r.out).toContain('symlink');
+    expect(r.out).toContain("refusing to commit on 'main'");
   });
 });
