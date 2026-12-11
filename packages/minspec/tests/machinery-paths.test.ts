@@ -103,7 +103,7 @@ describe('#1284 machinery path classification (ai-review.yml)', () => {
     'scripts/dispatch-issue.sh',
     'scripts/lib/issue-lease.sh',
     // #1284: each of these is a gate — it decides whether some other change is allowed.
-    '.githooks/pre-push', // workflow-file protection (#1120)
+    '.githooks/pre-push', // scratch/rescue push guard (#3100)
     '.githooks/pre-commit', // protected-branch (#1041) + RCDD root-cause gate (DR-003)
     '.githooks/commit-msg',
     // Generates .minspec/hooks/pre-commit for every MinSpec-initialised project, so its

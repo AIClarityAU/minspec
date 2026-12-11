@@ -5,9 +5,10 @@
 #
 # The checks themselves live in .pre-commit-config.yaml (official gitleaks hook,
 # pre-commit-hooks no-commit-to-branch). When the pre-commit framework is
-# installed this hook just runs it. When it is not (the agent container, a fresh
-# clone), it runs the same two checks directly, so neither guard depends on one
-# optional tool being present (constitution invariant 2, no silent gate).
+# installed this hook runs it. When it is not (the agent container, a fresh
+# clone), or it cannot run (offline first use), it runs the same two checks
+# directly, so neither guard depends on one optional tool being present
+# (constitution invariant 2, no silent gate).
 #
 # Skip one check for one commit, as the framework does:
 #   SKIP=gitleaks git commit ...            SKIP=no-commit-to-branch git commit ...
@@ -20,13 +21,22 @@ set -uo pipefail
 [ "${MINSPEC_ALLOW_MAIN:-0}" = "1" ] && SKIP="${SKIP:+$SKIP,}no-commit-to-branch"
 export SKIP="${SKIP:-}"
 
+skipped() { case ",$SKIP," in *",$1,"*) return 0 ;; esac; return 1; }
+
+# Framework path. pre-commit exits 1 when a hook fails (a finding: refuse) and
+# 3 when it cannot run at all, e.g. a first run offline that cannot fetch the
+# pinned hook repos. Only the second falls through to the direct checks below,
+# so an offline machine is never wedged and never left unscanned.
 if command -v pre-commit >/dev/null 2>&1 && [ -f .pre-commit-config.yaml ]; then
-  exec pre-commit run --config .pre-commit-config.yaml --hook-stage pre-commit
+  pre-commit run --config .pre-commit-config.yaml --hook-stage pre-commit
+  pc_rc=$?
+  [ "$pc_rc" -eq 0 ] && exit 0
+  [ "$pc_rc" -eq 1 ] && exit 1
+  echo "⚠ pre-commit could not run (exit $pc_rc); running the same checks directly." >&2
 fi
 
-skipped() { case ",${SKIP:-}," in *",$1,"*) return 0 ;; esac; return 1; }
-
 # ── no-commit-to-branch (main) ───────────────────────────────────────────────
+# Same rule as the maintained hook: any commit on main is refused.
 if ! skipped no-commit-to-branch; then
   branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
   if [ "$branch" = "main" ]; then
@@ -38,18 +48,29 @@ if ! skipped no-commit-to-branch; then
 fi
 
 # ── gitleaks (staged changes) ────────────────────────────────────────────────
+# `gitleaks git --pre-commit --staged` is the v8.19+ form of the deprecated
+# `gitleaks protect --staged`. A finding exits 3 (set below); any other non-zero
+# exit means gitleaks itself failed (an older version without `git`, a bad
+# config), which is reported as that and still refuses: an unscanned commit
+# must not pass silently.
 if ! skipped gitleaks; then
   if command -v gitleaks >/dev/null 2>&1; then
-    # -v names the rule, file and line; --redact masks the matched value.
-    if ! out="$(gitleaks git --pre-commit --staged --redact --no-banner -v 2>&1)"; then
+    out="$(gitleaks git --pre-commit --staged --redact --no-banner -v --exit-code 3 2>&1)"
+    gl_rc=$?
+    if [ "$gl_rc" -ne 0 ]; then
       [ -n "$out" ] && printf '%s\n' "$out" >&2
-      echo "✗ gitleaks found a potential secret in the staged changes." >&2
-      echo "  Remove it, or allowlist a false positive in .gitleaksignore." >&2
+      if [ "$gl_rc" -eq 3 ]; then
+        echo "✗ gitleaks found a potential secret in the staged changes." >&2
+        echo "  Remove it, or allowlist a false positive in .gitleaksignore." >&2
+      else
+        echo "✗ gitleaks failed to run (exit $gl_rc), so the staged changes were not scanned." >&2
+        echo "  Needs gitleaks 8.19 or later (gitleaks version), or install pre-commit." >&2
+      fi
       echo "  Skip once (rare): SKIP=gitleaks git commit ..." >&2
       exit 1
     fi
   else
-    # Visible, never silent. The CI secret-scan workflow is the gating witness.
+    # Visible, never silent. The CI secret scan is the gating witness.
     echo "⚠ secret scan SKIPPED: neither pre-commit nor gitleaks is installed." >&2
     echo "  Install one: pipx install pre-commit   (or https://github.com/gitleaks/gitleaks)" >&2
   fi

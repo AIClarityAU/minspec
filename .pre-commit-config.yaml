@@ -14,15 +14,19 @@
 # pre-commit install --hook-type pre-commit --hook-type commit-msg`), every hook
 # below runs from here.
 #
+# The framework fetches the two pinned hook repos once, on first use (installing
+# the framework is that network consent, constitution invariant 1); if it cannot,
+# the hook falls back to the direct checks. Revs are pinned to commit SHAs.
+#
 # The independent CI witnesses are unchanged: .github/workflows/secret-scan.yml
 # and .github/workflows/ai-review.yml.
 repos:
   - repo: https://github.com/gitleaks/gitleaks
-    rev: v8.30.1
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e  # v8.30.1
     hooks:
       - id: gitleaks
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # v6.0.0
     hooks:
       - id: no-commit-to-branch
         args: [--branch, main]

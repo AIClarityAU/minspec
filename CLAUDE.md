@@ -277,8 +277,12 @@ pre-commit framework when it is installed, and directly when it is not.
    `fix:`/`fix(scope):`/`fix!:` commit whose body lacks a `Root cause:` line. Intentional
    bypass: `RCDD_GATE_OFF=1 git commit ...`
 
-The pre-push hook and the spec, decision-record, approval-race, lockfile, symlink and
-generated-template commit gates were removed by the same decision; CI still runs its own
+4. **Scratch / rescue push guard (#3100)** - `.githooks/pre-push` refuses pushing
+   `.scratch*/` session files or creating a `rescue/*` ref on this public origin. Kept as a
+   safety guard; bypass: `MINSPEC_ALLOW_SCRATCH_PUSH=1 git push ...`
+
+The rest of the pre-push hook and the spec, decision-record, approval-race, lockfile,
+symlink and generated-template commit gates were removed by the same decision; CI still runs its own
 checks, and the independent AI review (`.github/workflows/ai-review.yml`) is unchanged.
 
 ## Decision Register

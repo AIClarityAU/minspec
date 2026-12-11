@@ -111,7 +111,7 @@ describe('.githooks/pre-commit secret gate — run the gate we ship (#1583)', ()
   it('BLOCKS a commit whose staged changes trip gitleaks', () => {
     initRepoWithRealHook();
     stageFile();
-    const r = commit({ PATH: stubGitleaks(1, STUB_FINDING) });
+    const r = commit({ PATH: stubGitleaks(3, STUB_FINDING) });
 
     expect(r.code).not.toBe(0);
     expect(r.out).toContain('gitleaks found a potential secret');
@@ -121,7 +121,7 @@ describe('.githooks/pre-commit secret gate — run the gate we ship (#1583)', ()
   it('shows the finding — rule, file and line — not just a refusal', () => {
     initRepoWithRealHook();
     stageFile();
-    const r = commit({ PATH: stubGitleaks(1, STUB_FINDING) });
+    const r = commit({ PATH: stubGitleaks(3, STUB_FINDING) });
 
     expect(r.out).toContain('generic-api-key');
     expect(r.out).toContain('scripts/example.sh');
@@ -149,15 +149,29 @@ describe('.githooks/pre-commit secret gate — run the gate we ship (#1583)', ()
   it('SECRET_GATE_OFF=1 bypasses this gate', () => {
     initRepoWithRealHook();
     stageFile();
-    const r = commit({ PATH: stubGitleaks(1, STUB_FINDING), SECRET_GATE_OFF: '1' });
+    const r = commit({ PATH: stubGitleaks(3, STUB_FINDING), SECRET_GATE_OFF: '1' });
 
     expect(r.code).toBe(0);
+  });
+
+  it('a gitleaks that fails to run (not a finding) still refuses, and says so', () => {
+    // The hook passes --exit-code 3, so a finding exits 3. Any other non-zero is
+    // gitleaks itself failing (e.g. a version without the `git` subcommand): the
+    // staged changes were NOT scanned, so the commit must not pass, and the message
+    // must not claim a secret was found.
+    initRepoWithRealHook();
+    stageFile();
+    const r = commit({ PATH: stubGitleaks(1, 'unknown command "git"') });
+
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain('gitleaks failed to run');
+    expect(r.out).not.toContain('found a potential secret');
   });
 
   it('SKIP=gitleaks (the pre-commit framework form) bypasses this gate', () => {
     initRepoWithRealHook();
     stageFile();
-    const r = commit({ PATH: stubGitleaks(1, STUB_FINDING), SKIP: 'gitleaks' });
+    const r = commit({ PATH: stubGitleaks(3, STUB_FINDING), SKIP: 'gitleaks' });
 
     expect(r.code).toBe(0);
   });
@@ -166,7 +180,7 @@ describe('.githooks/pre-commit secret gate — run the gate we ship (#1583)', ()
     initRepoWithRealHook();
     execFileSync('git', ['checkout', '-q', '-b', 'main'], { cwd: tmp, stdio: 'pipe' });
     stageFile();
-    const r = commit({ PATH: stubGitleaks(1, STUB_FINDING), SECRET_GATE_OFF: '1' });
+    const r = commit({ PATH: stubGitleaks(3, STUB_FINDING), SECRET_GATE_OFF: '1' });
 
     expect(r.code).not.toBe(0);
     expect(r.out).toContain("refusing to commit on 'main'");
