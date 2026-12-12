@@ -1200,8 +1200,9 @@ describe('Invariant 7: non-user contexts never reach the interactive folder pick
 // screenshot test, because `minspec.classify` reads `git diff` and renders an
 // interactive notification whenever the diff is non-empty.
 //
-// A gate for exactly this exists at `.githooks/pre-commit` (the "committable-
-// symlink gate", #913) — but it is CLIENT-side: it needs `core.hooksPath` to
+// A client-side gate for exactly this used to live in `.githooks/pre-commit` (the
+// "committable-symlink gate", #913; removed by founder decision minoff1211,
+// 2026-12-11, which makes this server-side test the only witness). It was CLIENT-side: it needs `core.hooksPath` to
 // have been pointed at `.githooks` (a fresh worktree may not have run the
 // `prepare` script), it is skipped on merges and rebases, and it is bypassable
 // with `SYMLINK_GATE_OFF=1`. In #900 it was all three: the offending symlink was

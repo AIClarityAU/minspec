@@ -329,14 +329,17 @@ describe('#1914 — post-compact.sh reinjects THIS session scope, never a fossil
 });
 
 describe('#1914 — the wiring the fix depends on', () => {
-  it('keeps scope-check.sh registered on UserPromptSubmit', () => {
+  it('is NOT registered in this repo (founder decision minoff1211, 2026-12-11)', () => {
+    // The founder switched the per-prompt scope reminder off in this repo. The script
+    // and its tests stay because MinSpec still ships it to adopters; this pins that
+    // the local registration stays off until he reverses that decision.
     const settings = JSON.parse(
       fs.readFileSync(path.join(REPO_ROOT, '.claude', 'settings.json'), 'utf8'),
     );
     const commands = (settings.hooks?.UserPromptSubmit ?? [])
       .flatMap((g: { hooks?: { command?: string }[] }) => g.hooks ?? [])
       .map((h: { command?: string }) => h.command ?? '');
-    expect(commands.some((c: string) => c.includes('scripts/hooks/scope-check.sh'))).toBe(true);
+    expect(commands.some((c: string) => c.includes('scripts/hooks/scope-check.sh'))).toBe(false);
   });
 
   it('agrees with dispatch-issue.sh on the dispatch worktree base', () => {

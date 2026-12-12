@@ -52,9 +52,9 @@
  *   .github/    — review/merge workflows and their scripts (ai-review.yml,
  *                 .github/scripts/ai-review-guard.js, …).
  *   scripts/    — dispatch, review, remediation, the issue lease, role prompts.
- *   .githooks/  — pre-commit (protected-branch #1041, RCDD DR-003), pre-push
- *                 (workflow-file protection #1120), commit-msg. This repo runs
- *                 `core.hooksPath=.githooks`.
+ *   .githooks/  — pre-commit (secret scan + no commit on main), pre-push
+ *                 (scratch/rescue guard #3100), commit-msg (RCDD DR-003). This
+ *                 repo runs `core.hooksPath=.githooks`.
  *   .circleci/, .buildkite/, .husky/ — this repo does not use these providers today,
  *                 but `scripts/auto-merge-gate.ts`'s CI/build boundary detector (#422)
  *                 already treats them as machinery-class (arbitrary code at CI/commit

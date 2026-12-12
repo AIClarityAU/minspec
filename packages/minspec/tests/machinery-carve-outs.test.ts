@@ -297,7 +297,7 @@ describe('#2018 ROT GUARD — nothing that decides may reference a carved path',
       toBeGreaterThan(1);
     expect(
       consumers.map((f) => path.relative(ROOT, f).split(path.sep).join('/')),
-    ).toContain('.githooks/pre-commit');
+    ).toContain('scripts/check-dr-id-collision.ts');
   });
 
   it('no npm script that runs a carved path is invoked from a workflow or a hook', () => {
