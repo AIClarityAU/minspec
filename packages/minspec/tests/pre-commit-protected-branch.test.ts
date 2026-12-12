@@ -338,44 +338,13 @@ describe('pre-commit protected-branch guard — must not go inert without origin
   });
 });
 
-describe('pre-commit protected-branch guard — the .githooks twin must not drift', () => {
-  // This repo sets core.hooksPath=.githooks, so the GENERATED hook never runs
-  // here and the repo shipping the guard would otherwise be the one repo without
-  // it. That makes a second copy necessary — and two copies of the same logic
-  // drift silently, so the decisive lines are pinned in both.
+describe('pre-commit protected-branch guard — the .githooks copy in this repo', () => {
+  // Since founder decision minoff1211 (2026-12-11) this repo's .githooks/pre-commit
+  // is no longer a twin of the generated template: it runs the maintained
+  // no-commit-to-branch check (.pre-commit-config.yaml), or the same check directly
+  // when the pre-commit framework is absent. It still has to block for real.
   const repoRoot = path.resolve(__dirname, '../../..');
   const githook = path.join(repoRoot, '.githooks', 'pre-commit');
-
-  const DECISIVE = [
-    'minspec_branch_guard()',
-    'MINSPEC_ALLOW_MAIN',
-    'minspec.allowCommitOnDefaultBranch',
-    'MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD',
-    'rebase-merge',
-    'rebase-apply',
-    'refs/remotes/origin/HEAD',
-    'git switch -c',
-  ];
-
-  it.each(DECISIVE)('both the template and .githooks/pre-commit carry: %s', (line) => {
-    expect(renderManagedFile(template())).toContain(line);
-    expect(fs.readFileSync(githook, 'utf8')).toContain(line);
-  });
-
-  it('is not preceded by any whole-hook `exit 0` that could skip it', () => {
-    // Originally this asserted the guard sat above ADR_BORN_GATE_OFF, which was a
-    // whole-hook `exit 0` set routinely for merge commits. #1043 scoped every
-    // bypass to its own block, so that specific ordering no longer matters — but
-    // the invariant behind it still does: any unconditional or flag-guarded
-    // top-level `exit 0` above the guard would disable it wholesale. Pin that
-    // directly rather than keeping an assertion whose stated reason is obsolete.
-    const src = fs.readFileSync(githook, 'utf8');
-    const guardAt = src.indexOf('minspec_branch_guard()');
-    expect(guardAt).toBeGreaterThan(-1);
-    const preceding = src.slice(0, guardAt).split('\n');
-    const offenders = preceding.filter((line) => /^\s*(\[[^\]]*\]\s*&&\s*)?exit\s+0\s*$/.test(line));
-    expect(offenders).toEqual([]);
-  });
 
   it('BLOCKS a real commit on the default branch when run as the live hook', () => {
     withRepo({}, (repo) => {
@@ -384,15 +353,6 @@ describe('pre-commit protected-branch guard — the .githooks twin must not drif
       const r = repo.commit('via .githooks');
       expect(r.code).not.toBe(0);
       expect(r.stderr).toContain('git switch -c');
-    });
-  });
-
-  it('is NOT disabled by ADR_BORN_GATE_OFF=1', () => {
-    withRepo({}, (repo) => {
-      fs.copyFileSync(githook, path.join(repo.dir, '.git', 'hooks', 'pre-commit'));
-      fs.chmodSync(path.join(repo.dir, '.git', 'hooks', 'pre-commit'), 0o755);
-      const r = repo.commit('merge-ish', { ADR_BORN_GATE_OFF: '1' });
-      expect(r.code).not.toBe(0);
     });
   });
 });

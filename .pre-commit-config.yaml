@@ -1,0 +1,44 @@
+# Commit-time guards for this repo (founder decision minoff1211, 2026-12-11):
+# keep only the free safety guards, on maintained tools where one exists.
+#
+#   gitleaks             - secret scan of the staged changes (official gitleaks hook)
+#   no-commit-to-branch  - refuse a commit on main (pre-commit-hooks)
+#   rcdd-root-cause      - a `fix:` commit must carry a `Root cause:` line (DR-003,
+#                          kept by the founder's amendment to the same decision)
+#
+# Wiring: `npm install` points core.hooksPath at .githooks/, whose pre-commit runs
+# `pre-commit run` against this file when the pre-commit framework is installed
+# (`pipx install pre-commit`), and the same two checks directly when it is not.
+# `.githooks/commit-msg` runs the root-cause check either way. If you install the
+# framework's own hooks instead (`git config --unset core.hooksPath &&
+# pre-commit install --hook-type pre-commit --hook-type commit-msg`), every hook
+# below runs from here.
+#
+# The framework fetches the two pinned hook repos once, on first use (installing
+# the framework is that network consent, constitution invariant 1); if it cannot,
+# the hook falls back to the direct checks. Revs are pinned to commit SHAs.
+#
+# The independent CI witnesses are unchanged: .github/workflows/secret-scan.yml
+# and .github/workflows/ai-review.yml.
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e  # v8.30.1
+    hooks:
+      - id: gitleaks
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # v6.0.0
+    hooks:
+      - id: no-commit-to-branch
+        args: [--branch, main]
+  - repo: local
+    hooks:
+      - id: rcdd-root-cause
+        name: root-cause line on fix commits (DR-003)
+        entry: .githooks/commit-msg
+        language: script
+        stages: [commit-msg]
+        always_run: true
+        # Must stay true: at the commit-msg stage pre-commit passes ONLY the message
+        # file as the filename (pre_commit/commands/run.py _all_filenames), never the
+        # staged files. false would hand commit-msg no $1 and switch the check off.
+        pass_filenames: true

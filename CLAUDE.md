@@ -263,16 +263,27 @@ silently disables shipped gates.
 
 ## Pre-Commit Checks
 
-1. **Secret scan (#1583, gitleaks).** `.githooks/pre-commit` runs `gitleaks protect --staged`
-   and fails closed on a finding, printing the rule, file and line so the block is actionable
-   (#1538). Optional by design, exactly like the copy MinSpec scaffolds into adopters: a missing
-   `gitleaks` warns and continues rather than wedging a commit. Intentional bypass:
-   `SECRET_GATE_OFF=1 git commit ...`
-2. `specs/**/*.md` must have `id: SPEC-NNN` frontmatter
-3. **RCDD root-cause gate (DR-003).** `.githooks/commit-msg` rejects any
-   `fix:`/`fix(scope):`/`fix!:` commit whose body lacks a `Root cause:` line. Installed via
-   `core.hooksPath=.githooks` (set by `npm install` → `prepare`). Intentional bypass:
-   `RCDD_GATE_OFF=1 git commit ...`
+Founder decision minoff1211 (2026-12-11): only the free safety guards run at commit time,
+on maintained tools where one exists. They are listed in `.pre-commit-config.yaml`;
+`core.hooksPath=.githooks` (set by `npm install` → `prepare`) runs them through the
+pre-commit framework when it is installed, and directly when it is not.
+
+1. **Secret scan** - the official gitleaks hook on the staged changes. Skip once (rare):
+   `SKIP=gitleaks git commit ...` (`SECRET_GATE_OFF=1` still works). The CI witness is
+   `.github/workflows/secret-scan.yml`.
+2. **No commit on `main`** - pre-commit-hooks `no-commit-to-branch`. Skip once (rare):
+   `SKIP=no-commit-to-branch git commit ...` (`MINSPEC_ALLOW_MAIN=1` still works).
+3. **RCDD root-cause gate (DR-003)** - `.githooks/commit-msg` rejects any
+   `fix:`/`fix(scope):`/`fix!:` commit whose body lacks a `Root cause:` line. Intentional
+   bypass: `RCDD_GATE_OFF=1 git commit ...`
+
+4. **Scratch / rescue push guard (#3100)** - `.githooks/pre-push` refuses pushing
+   `.scratch*/` session files or creating a `rescue/*` ref on this public origin. Kept as a
+   safety guard; bypass: `MINSPEC_ALLOW_SCRATCH_PUSH=1 git push ...`
+
+The rest of the pre-push hook and the spec, decision-record, approval-race, lockfile,
+symlink and generated-template commit gates were removed by the same decision; CI still runs its own
+checks, and the independent AI review (`.github/workflows/ai-review.yml`) is unchanged.
 
 ## Decision Register
 
