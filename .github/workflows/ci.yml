@@ -69,7 +69,11 @@ jobs:
     needs: paths
     runs-on: ubuntu-latest
     steps:
+      # Full history: Rule 30's delegated-edit warning reads its witnesses from the
+      # merge-base and fails closed without it (#4349).
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
